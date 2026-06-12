@@ -9,6 +9,7 @@ from flask import Flask, request, jsonify, Response
 from flask_cors import CORS
 import json
 import os
+import sys
 import time
 import logging
 import threading
@@ -17,10 +18,27 @@ from queue import Queue
 import statistics
 import datetime
 
+# Windows 中文环境 GBK 编码兼容
+if sys.platform == 'win32':
+    import io
+    sys.stdout = io.TextIOWrapper(sys.stdout.detach(), encoding='utf-8', errors='replace')
+    sys.stderr = io.TextIOWrapper(sys.stderr.detach(), encoding='utf-8', errors='replace')
+
+    # Python 3.7 中文 Windows socket.getfqdn 解码失败 workaround
+    import socket
+    _orig_getfqdn = socket.getfqdn
+    def _patched_getfqdn(name=''):
+        try:
+            return _orig_getfqdn(name)
+        except UnicodeDecodeError:
+            return 'localhost'
+    socket.getfqdn = _patched_getfqdn
+
 # 配置日志
 logging.basicConfig(
     level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    handlers=[logging.StreamHandler(sys.stdout)]
 )
 logger = logging.getLogger('noise_ccswitch_service')
 
@@ -735,4 +753,4 @@ def index():
 
 if __name__ == '__main__':
     logger.info(f"启动 ccswitch 配置服务: {Config.HOST}:{Config.PORT}")
-    app.run(host=Config.HOST, port=Config.PORT, debug=Config.DEBUG)
+    app.run(host=Config.HOST, port=Config.PORT, debug=Config.DEBUG, use_reloader=False)

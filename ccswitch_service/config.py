@@ -23,7 +23,7 @@ class Config:
     """校园噪音分贝预警员系统 — ccswitch 配置服务"""
 
     # ---- 服务配置 ----
-    HOST = os.getenv("HOST", "0.0.0.0")
+    HOST = os.getenv("HOST", "127.0.0.1")
     PORT = int(os.getenv("PORT", "5000"))
     DEBUG = os.getenv("DEBUG", "True").lower() == "true"
 

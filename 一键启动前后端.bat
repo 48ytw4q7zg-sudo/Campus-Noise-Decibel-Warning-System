@@ -1,17 +1,17 @@
 @echo off
-chcp 65001 >nul 2>&1
+chcp 936 >nul 2>&1
 setlocal enabledelayedexpansion
-title æ ¡å›­å™ªéŸ³åˆ†è´é¢„è­¦å‘˜ç³»ç»Ÿ - ä¸€é”®å¯åŠ¨
+title Ð£Ô°ÔëÒô·Ö±´Ô¤¾¯Ô±ÏµÍ³ - Ò»¼üÆô¶¯
 color 0E
 
 echo.
 echo ============================================
-echo  æ ¡å›­å™ªéŸ³åˆ†è´é¢„è­¦å‘˜ç³»ç»Ÿ - æ­£åœ¨å¯åŠ¨...
+echo  Ð£Ô°ÔëÒô·Ö±´Ô¤¾¯Ô±ÏµÍ³ - ÕýÔÚÆô¶¯...
 echo ============================================
 echo.
 
 REM ============================================
-REM è·¯å¾„è®¡ç®—ï¼ˆbat åœ¨é¡¹ç›®æ ¹ç›®å½•ï¼‰
+REM Â·¾¶¼ÆËã£¨bat ÔÚÏîÄ¿¸ùÄ¿Â¼£©
 REM ============================================
 pushd "%~dp0"
 set "PROJECT_ROOT=%CD%"
@@ -21,37 +21,37 @@ set "FRONTEND_DIR=%PROJECT_ROOT%\frontend"
 set "CCSWITCH_DIR=%PROJECT_ROOT%\ccswitch_service"
 set "SQL_FILE=%PROJECT_ROOT%\sql\01-init.sql"
 set "DB_USER=root"
-set "DB_PASS=root"
+set "DB_PASS=123456"
 set "DB_NAME=noise_db"
 set "BACKEND_PORT=8080"
 set "FRONTEND_PORT=5173"
 set "CCSWITCH_PORT=5000"
 
 REM ============================================
-REM è·¯å¾„éªŒè¯
+REM Â·¾¶ÑéÖ¤
 REM ============================================
-echo [INFO] é¡¹ç›®æ ¹ç›®å½•: %PROJECT_ROOT%
+echo [INFO] ÏîÄ¿¸ùÄ¿Â¼: %PROJECT_ROOT%
 
 if not exist "%BACKEND_DIR%" (
-    echo [ERROR] åŽç«¯ç›®å½•ä¸å­˜åœ¨: %BACKEND_DIR%
-    echo è¯·ç¡®è®¤ bat æ–‡ä»¶æ”¾åœ¨é¡¹ç›®æ ¹ç›®å½•
+    echo [ERROR] ºó¶ËÄ¿Â¼²»´æÔÚ: %BACKEND_DIR%
+    echo ÇëÈ·ÈÏ bat ÎÄ¼þ·ÅÔÚÏîÄ¿¸ùÄ¿Â¼
     goto :fail
 )
 if not exist "%FRONTEND_DIR%" (
-    echo [ERROR] å‰ç«¯ç›®å½•ä¸å­˜åœ¨: %FRONTEND_DIR%
-    echo è¯·ç¡®è®¤é¡¹ç›®ç›®å½•ç»“æž„å®Œæ•´ï¼ˆfrontend\ï¼‰
+    echo [ERROR] Ç°¶ËÄ¿Â¼²»´æÔÚ: %FRONTEND_DIR%
+    echo ÇëÈ·ÈÏÏîÄ¿Ä¿Â¼½á¹¹ÍêÕû£¨frontend\£©
     goto :fail
 )
-echo [OK] ç›®å½•ç»“æž„éªŒè¯é€šè¿‡
+echo [OK] Ä¿Â¼½á¹¹ÑéÖ¤Í¨¹ý
 echo.
 
 if not exist "%PROJECT_ROOT%\logs" mkdir "%PROJECT_ROOT%\logs"
 
 REM ============================================
-REM çŽ¯å¢ƒæ£€æµ‹
+REM »·¾³¼ì²â
 REM ============================================
 echo ============================================
-echo  çŽ¯å¢ƒä¾èµ–æ£€æµ‹
+echo  »·¾³ÒÀÀµ¼ì²â
 echo ============================================
 echo.
 
@@ -59,8 +59,8 @@ set "MISSING=0"
 
 where java >nul 2>&1
 if errorlevel 1 (
-    echo [ERROR] æœªæ‰¾åˆ° Javaï¼Œè¯·å®‰è£… JDK 21
-    echo ä¸‹è½½: https://adoptium.net/
+    echo [ERROR] Î´ÕÒµ½ Java£¬Çë°²×° JDK 21
+    echo ÏÂÔØ: https://adoptium.net/
     set /A MISSING+=1
 ) else (
     echo [OK] Java
@@ -73,8 +73,8 @@ if errorlevel 1 (
         set "MVN_CMD=%BACKEND_DIR%\mvnw.cmd"
         echo [OK] Maven Wrapper
     ) else (
-        echo [ERROR] æœªæ‰¾åˆ° Mavenï¼Œè¯·å®‰è£… 3.9+ ç‰ˆæœ¬
-        echo ä¸‹è½½: https://maven.apache.org/
+        echo [ERROR] Î´ÕÒµ½ Maven£¬Çë°²×° 3.9+ °æ±¾
+        echo ÏÂÔØ: https://maven.apache.org/
         set /A MISSING+=1
     )
 ) else (
@@ -83,8 +83,8 @@ if errorlevel 1 (
 
 where node >nul 2>&1
 if errorlevel 1 (
-    echo [ERROR] æœªæ‰¾åˆ° Node.jsï¼Œè¯·å®‰è£… 24 LTS
-    echo ä¸‹è½½: https://nodejs.org/
+    echo [ERROR] Î´ÕÒµ½ Node.js£¬Çë°²×° 24 LTS
+    echo ÏÂÔØ: https://nodejs.org/
     set /A MISSING+=1
 ) else (
     echo [OK] Node.js
@@ -92,23 +92,30 @@ if errorlevel 1 (
 
 where pnpm >nul 2>&1
 if errorlevel 1 (
-    echo [INFO] æ­£åœ¨å®‰è£… pnpm...
+    echo [INFO] ÕýÔÚ°²×° pnpm...
     call npm install -g pnpm@10 >nul 2>&1
     where pnpm >nul 2>&1
     if errorlevel 1 (
-        echo [ERROR] pnpm å®‰è£…å¤±è´¥ï¼Œè¯·æ‰‹åŠ¨æ‰§è¡Œ: npm install -g pnpm@10
+        echo [ERROR] pnpm °²×°Ê§°Ü£¬ÇëÊÖ¶¯Ö´ÐÐ: npm install -g pnpm@10
         set /A MISSING+=1
     ) else (
-        echo [OK] pnpmï¼ˆå·²è‡ªåŠ¨å®‰è£…ï¼‰
+        echo [OK] pnpm£¨ÒÑ×Ô¶¯°²×°£©
     )
 ) else (
     echo [OK] pnpm
 )
 
+REM ×Ô¶¯Ìí¼Ó MySQL bin µ½ PATH£¨³£¼û°²×°Â·¾¶£©
+for %%d in (
+    "C:\Program Files\MySQL\MySQL Server 8.0\bin"
+    "C:\Program Files\MySQL\MySQL Server 8.4\bin"
+    "C:\Program Files\MySQL\MySQL Server 5.7\bin"
+) do ( if exist %%d set "PATH=%%~d;!PATH!" )
+
 where mysql >nul 2>&1
 if errorlevel 1 (
-    echo [ERROR] æœªæ‰¾åˆ° MySQLï¼Œè¯·å®‰è£… 8.4
-    echo ä¸‹è½½: https://dev.mysql.com/downloads/
+    echo [ERROR] Î´ÕÒµ½ MySQL£¬Çë°²×° 8.4
+    echo ÏÂÔØ: https://dev.mysql.com/downloads/
     set /A MISSING+=1
 ) else (
     echo [OK] MySQL
@@ -116,14 +123,14 @@ if errorlevel 1 (
 
 where curl >nul 2>&1
 if errorlevel 1 (
-    echo [WARN] æœªæ‰¾åˆ° curlï¼Œå¥åº·æ£€æŸ¥å°†ç”¨æ›¿ä»£æ–¹æ¡ˆ
+    echo [WARN] Î´ÕÒµ½ curl£¬½¡¿µ¼ì²é½«ÓÃÌæ´ú·½°¸
 ) else (
     echo [OK] curl
 )
 
 where python >nul 2>&1
 if errorlevel 1 (
-    echo [WARN] æœªæ‰¾åˆ° Pythonï¼Œccswitch é…ç½®æœåŠ¡å°†è·³è¿‡ï¼ˆP2åŠ åˆ†é¡¹ï¼‰
+    echo [WARN] Î´ÕÒµ½ Python£¬ccswitch ÅäÖÃ·þÎñ½«Ìø¹ý£¨P2¼Ó·ÖÏî£©
     set "CCSWITCH_SKIP=1"
 ) else (
     echo [OK] Python
@@ -132,127 +139,127 @@ if errorlevel 1 (
 
 if !MISSING! GTR 0 (
     echo.
-    echo ç¼ºå°‘ !MISSING! ä¸ªå¿…éœ€ä¾èµ–ï¼Œæ— æ³•ç»§ç»­
+    echo È±ÉÙ !MISSING! ¸ö±ØÐèÒÀÀµ£¬ÎÞ·¨¼ÌÐø
     goto :fail
 )
 
 echo.
-echo æ‰€æœ‰å¿…éœ€ä¾èµ–æ£€æŸ¥é€šè¿‡
+echo ËùÓÐ±ØÐèÒÀÀµ¼ì²éÍ¨¹ý
 echo.
 
 REM ============================================
-REM æ•°æ®åº“åˆå§‹åŒ–
+REM Êý¾Ý¿â³õÊ¼»¯
 REM ============================================
 echo ============================================
-echo  æ•°æ®åº“åˆå§‹åŒ–
+echo  Êý¾Ý¿â³õÊ¼»¯
 echo ============================================
 echo.
 
-mysql -u%DB_USER% -p%DB_PASS% -e "SELECT 1;" >nul 2>&1
+mysql --default-character-set=utf8mb4 -u%DB_USER% -p%DB_PASS% -e "SELECT 1;" >nul 2>&1
 if errorlevel 1 (
-    echo [ERROR] æ•°æ®åº“è¿žæŽ¥å¤±è´¥ï¼
+    echo [ERROR] Êý¾Ý¿âÁ¬½ÓÊ§°Ü£¡
     echo.
-    echo å¯èƒ½åŽŸå› :
-    echo   1. MySQL æœªå®‰è£…æˆ–æœªå¯åŠ¨ï¼ˆæœåŠ¡åé€šå¸¸ä¸º MySQL80 / MySQL84ï¼‰
-    echo   2. root å¯†ç ä¸æ˜¯ %DB_PASS%ï¼ˆè¯·ä¿®æ”¹ bat æ–‡ä»¶ä¸­çš„ DB_PASS å˜é‡ï¼‰
-    echo   3. MySQL æœªåŠ å…¥ PATHï¼ˆè¿è¡Œ mysql --version éªŒè¯ï¼‰
+    echo ¿ÉÄÜÔ­Òò:
+    echo   1. MySQL Î´°²×°»òÎ´Æô¶¯£¨·þÎñÃûÍ¨³£Îª MySQL80 / MySQL84£©
+    echo   2. root ÃÜÂë²»ÊÇ %DB_PASS%£¨ÇëÐÞ¸Ä bat ÎÄ¼þÖÐµÄ DB_PASS ±äÁ¿£©
+    echo   3. MySQL Î´¼ÓÈë PATH£¨ÔËÐÐ mysql --version ÑéÖ¤£©
     echo.
-    echo åŽç»­æ­¥éª¤éœ€è¦æ•°æ®åº“æ”¯æŒï¼Œæ— æ³•ç»§ç»­
+    echo ºóÐø²½ÖèÐèÒªÊý¾Ý¿âÖ§³Ö£¬ÎÞ·¨¼ÌÐø
     goto :fail
 ) else (
-    echo [OK] æ•°æ®åº“è¿žæŽ¥æˆåŠŸ
-    mysql -u%DB_USER% -p%DB_PASS% -e "CREATE DATABASE IF NOT EXISTS %DB_NAME% DEFAULT CHARACTER SET utf8mb4 DEFAULT COLLATE utf8mb4_unicode_ci;" >nul 2>&1
+    echo [OK] Êý¾Ý¿âÁ¬½Ó³É¹¦
+    mysql --default-character-set=utf8mb4 -u%DB_USER% -p%DB_PASS% -e "CREATE DATABASE IF NOT EXISTS %DB_NAME% DEFAULT CHARACTER SET utf8mb4 DEFAULT COLLATE utf8mb4_unicode_ci;" >nul 2>&1
     if exist "%SQL_FILE%" (
-        mysql -u%DB_USER% -p%DB_PASS% %DB_NAME% < "%SQL_FILE%" >nul 2>&1
+        mysql --default-character-set=utf8mb4 -u%DB_USER% -p%DB_PASS% %DB_NAME% < "%SQL_FILE%" >nul 2>&1
         if errorlevel 1 (
-            echo [WARN] SQL è„šæœ¬æ‰§è¡Œæœ‰è­¦å‘Šï¼Œå¯èƒ½è¡¨å·²å­˜åœ¨
+            echo [WARN] SQL ½Å±¾Ö´ÐÐÓÐ¾¯¸æ£¬¿ÉÄÜ±íÒÑ´æÔÚ
         ) else (
-            echo [OK] æ•°æ®è¡¨åˆå§‹åŒ–å®Œæˆï¼ˆ6 å¼ è¡¨ + 12 æ¡é˜ˆå€¼è§„åˆ™ + 4 ä¸ªåŠŸèƒ½åŒºï¼‰
+            echo [OK] Êý¾Ý±í³õÊ¼»¯Íê³É£¨6 ÕÅ±í + 12 ÌõãÐÖµ¹æÔò + 4 ¸ö¹¦ÄÜÇø£©
         )
     ) else (
-        echo [WARN] SQL æ–‡ä»¶ä¸å­˜åœ¨: %SQL_FILE%
+        echo [WARN] SQL ÎÄ¼þ²»´æÔÚ: %SQL_FILE%
     )
 )
 
 echo.
 
 REM ============================================
-REM ccswitch é…ç½®æœåŠ¡ï¼ˆP2 å¯é€‰ï¼‰
+REM ccswitch ÅäÖÃ·þÎñ£¨P2 ¿ÉÑ¡£©
 REM ============================================
 echo ============================================
-echo  ccswitch é…ç½®æœåŠ¡ï¼ˆPort %CCSWITCH_PORT%ï¼‰
+echo  ccswitch ÅäÖÃ·þÎñ£¨Port %CCSWITCH_PORT%£©
 echo ============================================
 echo.
 
 if "%CCSWITCH_SKIP%"=="1" (
-    echo [SKIP] Python ä¸å¯ç”¨ï¼Œè·³è¿‡ ccswitch æœåŠ¡
+    echo [SKIP] Python ²»¿ÉÓÃ£¬Ìø¹ý ccswitch ·þÎñ
 ) else (
     cd /d "%CCSWITCH_DIR%"
     if exist requirements.txt (
         pip show flask >nul 2>&1
         if errorlevel 1 (
-            echo [INFO] å®‰è£… ccswitch Python ä¾èµ–...
+            echo [INFO] °²×° ccswitch Python ÒÀÀµ...
             pip install -r requirements.txt -q >nul 2>&1
         )
-        echo [OK] Python ä¾èµ–å°±ç»ª
+        echo [OK] Python ÒÀÀµ¾ÍÐ÷
     )
 
-    REM æ¸…ç†ç«¯å£å ç”¨
+    REM ÇåÀí¶Ë¿ÚÕ¼ÓÃ
     for /f "tokens=5" %%p in ('netstat -ano ^| findstr ":%CCSWITCH_PORT%" ^| findstr "LISTENING"') do (
-        echo [INFO] æ¸…ç†ç«¯å£ %CCSWITCH_PORT% ä¸Šçš„è¿›ç¨‹ %%p
+        echo [INFO] ÇåÀí¶Ë¿Ú %CCSWITCH_PORT% ÉÏµÄ½ø³Ì %%p
         taskkill /F /PID %%p >nul 2>&1
     )
     timeout /t 1 /nobreak >nul
 
-    start "Noise Ccswitch" cmd /k "cd /d %CCSWITCH_DIR% && python app.py"
-    echo [OK] ccswitch é…ç½®æœåŠ¡å·²å¯åŠ¨
+    start "Noise Ccswitch" cmd /k "cd /d %CCSWITCH_DIR% && set HOST=127.0.0.1 && python app.py"
+    echo [OK] ccswitch ÅäÖÃ·þÎñÒÑÆô¶¯
 )
 echo.
 
 REM ============================================
-REM åŽç«¯ç¼–è¯‘
+REM ºó¶Ë±àÒë
 REM ============================================
 echo ============================================
-echo  åŽç«¯ç¼–è¯‘
+echo  ºó¶Ë±àÒë
 echo ============================================
 echo.
 
 cd /d "%BACKEND_DIR%"
 if exist target\classes (
-    echo [OK] å·²ç¼–è¯‘ï¼Œè·³è¿‡ Maven compile
+    echo [OK] ÒÑ±àÒë£¬Ìø¹ý Maven compile
 ) else (
-    echo æ­£åœ¨ç¼–è¯‘ SpringBoot åŽç«¯ï¼ˆé¦–æ¬¡éœ€ 2-5 åˆ†é’Ÿï¼‰...
+    echo ÕýÔÚ±àÒë SpringBoot ºó¶Ë£¨Ê×´ÎÐè 2-5 ·ÖÖÓ£©...
     call %MVN_CMD% clean compile -DskipTests > "%PROJECT_ROOT%\logs\backend-compile.log" 2>&1
     if errorlevel 1 (
-        echo [ERROR] ç¼–è¯‘å¤±è´¥ï¼Œæ—¥å¿—: logs\backend-compile.log
+        echo [ERROR] ±àÒëÊ§°Ü£¬ÈÕÖ¾: logs\backend-compile.log
         type "%PROJECT_ROOT%\logs\backend-compile.log" | findstr "ERROR"
         goto :fail
     )
-    echo [OK] ç¼–è¯‘å®Œæˆ
+    echo [OK] ±àÒëÍê³É
 )
 
 echo.
 
 REM ============================================
-REM å¯åŠ¨åŽç«¯
+REM Æô¶¯ºó¶Ë
 REM ============================================
 echo ============================================
-echo  å¯åŠ¨åŽç«¯æœåŠ¡ï¼ˆç«¯å£ %BACKEND_PORT%ï¼‰
+echo  Æô¶¯ºó¶Ë·þÎñ£¨¶Ë¿Ú %BACKEND_PORT%£©
 echo ============================================
 echo.
 
 cd /d "%BACKEND_DIR%"
 
-REM æ¸…ç†ç«¯å£å ç”¨
+REM ÇåÀí¶Ë¿ÚÕ¼ÓÃ
 for /f "tokens=5" %%p in ('netstat -ano ^| findstr ":%BACKEND_PORT%" ^| findstr "LISTENING"') do (
-    echo [INFO] æ¸…ç†ç«¯å£ %BACKEND_PORT% ä¸Šçš„è¿›ç¨‹ %%p
+    echo [INFO] ÇåÀí¶Ë¿Ú %BACKEND_PORT% ÉÏµÄ½ø³Ì %%p
     taskkill /F /PID %%p >nul 2>&1
 )
 timeout /t 2 /nobreak >nul
 
 start "Noise Backend" cmd /k "cd /d %BACKEND_DIR% && %MVN_CMD% spring-boot:run"
 
-echo ç­‰å¾…åŽç«¯å¯åŠ¨...
+echo µÈ´ýºó¶ËÆô¶¯...
 timeout /t 10 /nobreak >nul
 
 set "BACKEND_OK=0"
@@ -263,47 +270,47 @@ for /l %%i in (1,1,36) do (
         goto :backend_on
     )
     timeout /t 5 /nobreak >nul
-    echo   ç­‰å¾…ä¸­... %%i/36
+    echo   µÈ´ýÖÐ... %%i/36
 )
-echo [ERROR] åŽç«¯å¯åŠ¨è¶…æ—¶ï¼Œè¯·æ£€æŸ¥ "Noise Backend" çª—å£
+echo [ERROR] ºó¶ËÆô¶¯³¬Ê±£¬Çë¼ì²é "Noise Backend" ´°¿Ú
 goto :fail
 
 :backend_on
-echo [OK] åŽç«¯å·²å¯åŠ¨ï¼ˆhttp://localhost:%BACKEND_PORT%ï¼‰
+echo [OK] ºó¶ËÒÑÆô¶¯£¨http://localhost:%BACKEND_PORT%£©
 echo.
 
 REM ============================================
-REM å¯åŠ¨å‰ç«¯
+REM Æô¶¯Ç°¶Ë
 REM ============================================
 echo ============================================
-echo  å¯åŠ¨å‰ç«¯æœåŠ¡ï¼ˆç«¯å£ %FRONTEND_PORT%ï¼‰
+echo  Æô¶¯Ç°¶Ë·þÎñ£¨¶Ë¿Ú %FRONTEND_PORT%£©
 echo ============================================
 echo.
 
 cd /d "%FRONTEND_DIR%"
 
 if not exist node_modules (
-    echo å®‰è£…å‰ç«¯ä¾èµ–ï¼ˆé¦–æ¬¡éœ€ 1-3 åˆ†é’Ÿï¼‰...
+    echo °²×°Ç°¶ËÒÀÀµ£¨Ê×´ÎÐè 1-3 ·ÖÖÓ£©...
     call pnpm install > "%PROJECT_ROOT%\logs\frontend-install.log" 2>&1
     if errorlevel 1 (
-        echo [ERROR] ä¾èµ–å®‰è£…å¤±è´¥ï¼Œæ—¥å¿—: logs\frontend-install.log
+        echo [ERROR] ÒÀÀµ°²×°Ê§°Ü£¬ÈÕÖ¾: logs\frontend-install.log
         goto :fail
     )
-    echo [OK] ä¾èµ–å®‰è£…å®Œæˆ
+    echo [OK] ÒÀÀµ°²×°Íê³É
 ) else (
-    echo [OK] node_modules å·²å­˜åœ¨ï¼Œè·³è¿‡ pnpm install
+    echo [OK] node_modules ÒÑ´æÔÚ£¬Ìø¹ý pnpm install
 )
 
-REM æ¸…ç†ç«¯å£å ç”¨
+REM ÇåÀí¶Ë¿ÚÕ¼ÓÃ
 for /f "tokens=5" %%p in ('netstat -ano ^| findstr ":%FRONTEND_PORT%" ^| findstr "LISTENING"') do (
-    echo [INFO] æ¸…ç†ç«¯å£ %FRONTEND_PORT% ä¸Šçš„è¿›ç¨‹ %%p
+    echo [INFO] ÇåÀí¶Ë¿Ú %FRONTEND_PORT% ÉÏµÄ½ø³Ì %%p
     taskkill /F /PID %%p >nul 2>&1
 )
 timeout /t 2 /nobreak >nul
 
 start "Noise Frontend" cmd /k "cd /d %FRONTEND_DIR% && pnpm dev"
 
-echo ç­‰å¾…å‰ç«¯å¯åŠ¨...
+echo µÈ´ýÇ°¶ËÆô¶¯...
 timeout /t 8 /nobreak >nul
 
 set "FRONTEND_OK=0"
@@ -314,32 +321,32 @@ for /l %%i in (1,1,18) do (
         goto :frontend_on
     )
     timeout /t 5 /nobreak >nul
-    echo   ç­‰å¾…ä¸­... %%i/18
+    echo   µÈ´ýÖÐ... %%i/18
 )
-echo [ERROR] å‰ç«¯å¯åŠ¨è¶…æ—¶ï¼Œè¯·æ£€æŸ¥ "Noise Frontend" çª—å£
+echo [ERROR] Ç°¶ËÆô¶¯³¬Ê±£¬Çë¼ì²é "Noise Frontend" ´°¿Ú
 goto :fail
 
 :frontend_on
-echo [OK] å‰ç«¯å·²å¯åŠ¨ï¼ˆhttp://localhost:%FRONTEND_PORT%ï¼‰
+echo [OK] Ç°¶ËÒÑÆô¶¯£¨http://localhost:%FRONTEND_PORT%£©
 echo.
 
 REM ============================================
-REM æ‰“å¼€æµè§ˆå™¨
+REM ´ò¿ªä¯ÀÀÆ÷
 REM ============================================
 timeout /t 2 /nobreak >nul
 start "" "http://localhost:%FRONTEND_PORT%"
 
 echo ============================================
-echo  æ ¡å›­å™ªéŸ³åˆ†è´é¢„è­¦å‘˜ç³»ç»Ÿ â€” å¯åŠ¨å®Œæˆï¼
+echo  Ð£Ô°ÔëÒô·Ö±´Ô¤¾¯Ô±ÏµÍ³ ¡ª Æô¶¯Íê³É£¡
 echo ============================================
 echo.
-echo åŽç«¯: http://localhost:%BACKEND_PORT%
-echo å‰ç«¯: http://localhost:%FRONTEND_PORT%
+echo ºó¶Ë: http://localhost:%BACKEND_PORT%
+echo Ç°¶Ë: http://localhost:%FRONTEND_PORT%
 echo.
-echo æµ‹è¯•è´¦å·:
-echo   ç®¡ç†å‘˜: admin / admin123
+echo ²âÊÔÕËºÅ:
+echo   ¹ÜÀíÔ±: admin / admin123
 echo.
-echo å…³é—­æ­¤çª—å£ä¸å½±å“å·²å¯åŠ¨çš„æœåŠ¡
+echo ¹Ø±Õ´Ë´°¿Ú²»Ó°ÏìÒÑÆô¶¯µÄ·þÎñ
 echo.
 pause
 exit /b 0
@@ -347,14 +354,14 @@ exit /b 0
 :fail
 echo.
 echo ============================================
-echo  å¯åŠ¨å¤±è´¥ï¼Œè¯·æ£€æŸ¥ä¸Šæ–¹é”™è¯¯ä¿¡æ¯
+echo  Æô¶¯Ê§°Ü£¬Çë¼ì²éÉÏ·½´íÎóÐÅÏ¢
 echo ============================================
 echo.
-echo  å¸¸è§é—®é¢˜:
-echo   1. MySQL æœªå¯åŠ¨ - å¯åŠ¨ MySQL84 æœåŠ¡
-echo   2. ç«¯å£è¢«å ç”¨ - å…³é—­å ç”¨ç¨‹åºåŽé‡è¯•
-echo   3. ä¾èµ–ç¼ºå¤± - æŒ‰æç¤ºå®‰è£… JDK/Node.js/pnpm/Maven
-echo   4. æ•°æ®åº“å¯†ç é”™è¯¯ - ä¿®æ”¹ bat ä¸­ DB_PASS å˜é‡
+echo  ³£¼ûÎÊÌâ:
+echo   1. MySQL Î´Æô¶¯ - Æô¶¯ MySQL84 ·þÎñ
+echo   2. ¶Ë¿Ú±»Õ¼ÓÃ - ¹Ø±ÕÕ¼ÓÃ³ÌÐòºóÖØÊÔ
+echo   3. ÒÀÀµÈ±Ê§ - °´ÌáÊ¾°²×° JDK/Node.js/pnpm/Maven
+echo   4. Êý¾Ý¿âÃÜÂë´íÎó - ÐÞ¸Ä bat ÖÐ DB_PASS ±äÁ¿
 echo.
 pause
 exit /b 1
