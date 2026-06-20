@@ -59,27 +59,27 @@ const router = createRouter({
   routes
 })
 
-router.beforeEach((to, from, next) => {
+router.beforeEach((to) => {
   const token = localStorage.getItem('token')
 
   // 已登录用户访问 /login → 跳首页
   if (to.path === '/login' && token) {
-    return next({ path: '/' })
+    return { path: '/' }
   }
 
   // 需登录的页面但无 token → 跳登录
   if (to.meta.requiresAuth && !token) {
-    return next({ path: '/login', query: { redirect: to.fullPath } })
+    return { path: '/login', query: { redirect: to.fullPath } }
   }
 
   // 管理员专属路由守卫
   if (to.meta.adminOnly) {
     const role = localStorage.getItem('role')
     if (role !== '管理员') {
-      return next({ path: '/' })
+      return { path: '/' }
     }
   }
-  next()
+  return true
 })
 
 export default router

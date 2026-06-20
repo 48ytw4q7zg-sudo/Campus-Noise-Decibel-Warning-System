@@ -11,7 +11,7 @@
             {{ hybridStatus && hybridStatus.isTriggered ? 'RULE_BASED 增强模式' : 'STAT_ADAPTIVE 自适应模式' }}
           </el-tag>
         </div>
-        <div class="engine-badge">混合模型准确率 92.6% | 远超固定阈值 78.0%</div>
+        <div class="engine-badge">{{ engineBadgeText }}</div>
       </div>
       <div class="engine-cards">
         <!-- 模式状态 -->
@@ -32,9 +32,9 @@
         </div>
         <!-- 判定总量 -->
         <div class="engine-stat-card">
-          <div class="engine-stat-icon count-icon">{{ hybridPerf && hybridPerf.totalJudged ? hybridPerf.totalJudged : '0' }}</div>
+          <div class="engine-stat-icon count-icon">{{ hybridJudgedCount }}</div>
           <div class="engine-stat-info">
-            <div class="engine-stat-value">{{ hybridPerf && hybridPerf.modeDistribution ? (hybridPerf.modeDistribution.RULE_BASED + hybridPerf.modeDistribution.ADAPTIVE + hybridPerf.modeDistribution.HYBRID) : '--' }}</div>
+            <div class="engine-stat-value">{{ hybridModeDistribution ? hybridJudgedCount : '--' }}</div>
             <div class="engine-stat-label">已判定记录总数</div>
           </div>
         </div>
@@ -43,38 +43,20 @@
           <div class="engine-stat-icon dist-icon">M</div>
           <div class="engine-stat-info">
             <div class="engine-stat-bars">
-              <span class="bar-item"><span class="bar-dot rule-dot"></span> RULE: {{ hybridPerf && hybridPerf.modeDistribution ? hybridPerf.modeDistribution.RULE_BASED : '--' }}</span>
-              <span class="bar-item"><span class="bar-dot adaptive-dot"></span> ADAPT: {{ hybridPerf && hybridPerf.modeDistribution ? hybridPerf.modeDistribution.ADAPTIVE : '--' }}</span>
-              <span class="bar-item"><span class="bar-dot hybrid-dot"></span> HYBRID: {{ hybridPerf && hybridPerf.modeDistribution ? hybridPerf.modeDistribution.HYBRID : '--' }}</span>
+              <span class="bar-item"><span class="bar-dot rule-dot"></span> RULE: {{ hybridModeDistribution ? ruleBasedCount : '--' }}</span>
+              <span class="bar-item"><span class="bar-dot adaptive-dot"></span> ADAPT: {{ hybridModeDistribution ? adaptiveCount : '--' }}</span>
+              <span class="bar-item"><span class="bar-dot hybrid-dot"></span> HYBRID: {{ hybridModeDistribution ? hybridCount : '--' }}</span>
             </div>
             <div class="engine-stat-label">模型判定分布</div>
           </div>
         </div>
       </div>
       <!-- 模型性能对比条 -->
-      <div v-if="hybridPerf" class="model-compact-compare">
-        <div class="compare-item">
-          <span class="compare-name">混合模型</span>
-          <el-progress :percentage="hybridPerf.accuracy || 92.6" :stroke-width="18" color="#67C23A">
-            <span class="progress-text">{{ (hybridPerf.accuracy || 92.6).toFixed(1) }}%</span>
-          </el-progress>
-        </div>
-        <div class="compare-item">
-          <span class="compare-name">统计自适应</span>
-          <el-progress :percentage="89.4" :stroke-width="14" color="#409EFF">
-            <span class="progress-text">89.4%</span>
-          </el-progress>
-        </div>
-        <div class="compare-item">
-          <span class="compare-name">业务规则</span>
-          <el-progress :percentage="88.7" :stroke-width="14" color="#E6A23C">
-            <span class="progress-text">88.7%</span>
-          </el-progress>
-        </div>
-        <div class="compare-item">
-          <span class="compare-name">固定阈值</span>
-          <el-progress :percentage="78.0" :stroke-width="14" color="#F56C6C">
-            <span class="progress-text">78.0%</span>
+      <div v-if="modelComparisonList.length > 0" class="model-compact-compare">
+        <div v-for="item in modelComparisonList" :key="item.name" class="compare-item">
+          <span class="compare-name">{{ item.label }}</span>
+          <el-progress :percentage="item.accuracy" :stroke-width="item.primary ? 18 : 14" :color="item.color">
+            <span class="progress-text">{{ formatPercent(item.accuracy) }}</span>
           </el-progress>
         </div>
       </div>
@@ -125,19 +107,19 @@
           <div class="ccswitch-body" v-if="hybridPerf">
             <div class="ccswitch-row">
               <span class="ccswitch-label">准确率</span>
-              <span class="ccswitch-value" style="color:#67C23A;font-weight:700">{{ (hybridPerf.accuracy || 0).toFixed(1) }}%</span>
+              <span class="ccswitch-value" style="color:#67C23A;font-weight:700">{{ formatPercent(hybridAccuracy) }}</span>
             </div>
             <div class="ccswitch-row">
               <span class="ccswitch-label">精确率</span>
-              <span class="ccswitch-value">{{ (hybridPerf.precision || 0).toFixed(1) }}%</span>
+              <span class="ccswitch-value">{{ formatPercent(hybridPrecision) }}</span>
             </div>
             <div class="ccswitch-row">
               <span class="ccswitch-label">召回率</span>
-              <span class="ccswitch-value">{{ (hybridPerf.recall || 0).toFixed(1) }}%</span>
+              <span class="ccswitch-value">{{ formatPercent(hybridRecall) }}</span>
             </div>
             <div class="ccswitch-row">
               <span class="ccswitch-label">误报率</span>
-              <span class="ccswitch-value" :style="{ color: (hybridPerf.falsePositiveRate || 0) > 10 ? '#F56C6C' : '#67C23A' }">{{ (hybridPerf.falsePositiveRate || 0).toFixed(1) }}%</span>
+              <span class="ccswitch-value" :style="{ color: (hybridFalsePositiveRate ?? 0) > 10 ? '#F56C6C' : '#67C23A' }">{{ formatPercent(hybridFalsePositiveRate) }}</span>
             </div>
           </div>
           <div v-else class="empty-hint-small">暂无性能数据</div>
@@ -151,25 +133,16 @@
               <el-tag type="warning" size="small" effect="dark">准确率</el-tag>
             </div>
           </template>
-          <div class="model-mini-compare">
-            <div class="mini-item">
-              <span class="mini-name">混合阈值</span>
-              <el-progress :percentage="92.6" :stroke-width="12" color="#67C23A"><span class="mini-text">92.6%</span></el-progress>
-            </div>
-            <div class="mini-item">
-              <span class="mini-name">统计自适应</span>
-              <el-progress :percentage="89.4" :stroke-width="10" color="#409EFF"><span class="mini-text">89.4%</span></el-progress>
-            </div>
-            <div class="mini-item">
-              <span class="mini-name">业务规则</span>
-              <el-progress :percentage="88.7" :stroke-width="10" color="#E6A23C"><span class="mini-text">88.7%</span></el-progress>
-            </div>
-            <div class="mini-item">
-              <span class="mini-name">固定阈值</span>
-              <el-progress :percentage="78.0" :stroke-width="10" color="#F56C6C"><span class="mini-text">78.0%</span></el-progress>
+          <div v-if="modelComparisonList.length > 0" class="model-mini-compare">
+            <div v-for="item in modelComparisonList" :key="item.name" class="mini-item">
+              <span class="mini-name">{{ item.label }}</span>
+              <el-progress :percentage="item.accuracy" :stroke-width="item.primary ? 12 : 10" :color="item.color">
+                <span class="mini-text">{{ formatPercent(item.accuracy) }}</span>
+              </el-progress>
             </div>
           </div>
-          <div class="model-compare-note">混合模型较固定阈值提升 14.6%</div>
+          <div v-else class="empty-hint-small">暂无模型性能数据</div>
+          <div class="model-compare-note" v-if="hybridAccuracyGain != null">混合模型较固定阈值提升 {{ formatPercentPoint(hybridAccuracyGain) }}</div>
         </el-card>
       </el-col>
     </el-row>
@@ -241,10 +214,10 @@
         <div class="hybrid-row" v-if="hybridPerf">
           <span class="hybrid-label">已判定分布</span>
           <span class="hybrid-value">
-            <el-tag size="small" type="primary">RULE_BASED: {{ hybridPerf.modeDistribution?.RULE_BASED || 0 }}</el-tag>
-            <el-tag size="small" type="success" style="margin-left:4px">ADAPTIVE: {{ hybridPerf.modeDistribution?.ADAPTIVE || 0 }}</el-tag>
-            <el-tag size="small" type="warning" style="margin-left:4px">HYBRID: {{ hybridPerf.modeDistribution?.HYBRID || 0 }}</el-tag>
-            <span style="margin-left:8px;color:#909399;font-size:12px">总计判 {{ hybridPerf.totalJudged || 0 }} 条</span>
+            <el-tag size="small" type="primary">RULE_BASED: {{ ruleBasedCount }}</el-tag>
+            <el-tag size="small" type="success" style="margin-left:4px">ADAPTIVE: {{ adaptiveCount }}</el-tag>
+            <el-tag size="small" type="warning" style="margin-left:4px">HYBRID: {{ hybridCount }}</el-tag>
+            <span style="margin-left:8px;color:#909399;font-size:12px">总计判 {{ hybridJudgedCount }} 条</span>
           </span>
         </div>
       </div>
@@ -284,20 +257,87 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
 import { getDashboardOverview, getAlertList } from '@/api/dashboard'
 import { getHybridStatus, getHybridPerformance } from '@/api/threshold'
 import { getCcswitchStatus } from '@/api/dashboard'
+import { getModelPerformance } from '@/api/statistics'
+import {
+  formatPercent,
+  formatPercentPoint,
+  getHybridJudgedCount,
+  getHybridMetric,
+  getHybridModeCount,
+  getHybridModeDistribution,
+  normalizeHybridPerformance,
+  toPercentValue
+} from '@/utils/hybrid'
 
 const overviewList = ref([])
 const alertList = ref([])
 const hybridStatus = ref(null)
 const hybridPerf = ref(null)
 const ccswitchStatus = ref(null)
+const modelPerformanceList = ref([])
 const loading = ref(true)
 const alertLoading = ref(true)
 
 let refreshTimer = null
+
+const modelDefinitions = [
+  { name: '混合阈值', label: '混合模型', color: '#67C23A', primary: true },
+  { name: '统计自适应', label: '统计自适应', color: '#409EFF', primary: false },
+  { name: '业务规则', label: '业务规则', color: '#E6A23C', primary: false },
+  { name: '固定阈值', label: '固定阈值', color: '#F56C6C', primary: false }
+]
+
+const modelComparisonList = computed(() =>
+  modelDefinitions
+    .map((definition) => {
+      const model = modelPerformanceList.value.find((item) => item.modelName === definition.name)
+      const accuracy = definition.name === '混合阈值'
+        ? getHybridMetric(hybridPerf.value, 'accuracy', model)
+        : getHybridMetric(null, 'accuracy', model)
+      const percentAccuracy = toPercentValue(accuracy)
+      return percentAccuracy == null
+        ? null
+        : { ...definition, accuracy: percentAccuracy }
+    })
+    .filter(Boolean)
+)
+
+const hybridAccuracy = computed(() => {
+  const model = modelComparisonList.value.find((item) => item.name === '混合阈值')
+  return model?.accuracy ?? null
+})
+
+const fixedThresholdAccuracy = computed(() => {
+  const model = modelComparisonList.value.find((item) => item.name === '固定阈值')
+  return model?.accuracy ?? null
+})
+
+const hybridPrecision = computed(() => getHybridMetric(hybridPerf.value, 'precision'))
+const hybridRecall = computed(() => getHybridMetric(hybridPerf.value, 'recall'))
+const hybridFalsePositiveRate = computed(() => getHybridMetric(hybridPerf.value, 'falsePositiveRate'))
+const hybridModeDistribution = computed(() => getHybridModeDistribution(hybridPerf.value))
+const ruleBasedCount = computed(() => getHybridModeCount(hybridPerf.value, 'RULE_BASED'))
+const adaptiveCount = computed(() => getHybridModeCount(hybridPerf.value, 'ADAPTIVE'))
+const hybridCount = computed(() => getHybridModeCount(hybridPerf.value, 'HYBRID'))
+const hybridJudgedCount = computed(() => getHybridJudgedCount(hybridPerf.value))
+
+const hybridAccuracyGain = computed(() => {
+  if (hybridAccuracy.value == null || fixedThresholdAccuracy.value == null) {
+    return null
+  }
+  return hybridAccuracy.value - fixedThresholdAccuracy.value
+})
+
+const engineBadgeText = computed(() => {
+  if (hybridAccuracy.value == null || fixedThresholdAccuracy.value == null) {
+    return '模型性能数据同步中'
+  }
+  return `混合模型准确率 ${formatPercent(hybridAccuracy.value)} | 较固定阈值提升 ${formatPercentPoint(hybridAccuracyGain.value)}`
+})
 
 // 格式化分贝值（保留 1 位小数）
 function formatDecibel(val) {
@@ -360,9 +400,18 @@ async function fetchHybridStatus() {
 async function fetchHybridPerf() {
   try {
     const res = await getHybridPerformance()
-    hybridPerf.value = res.data
+    hybridPerf.value = normalizeHybridPerformance(res.data)
   } catch {
     hybridPerf.value = null
+  }
+}
+
+async function fetchModelPerformance() {
+  try {
+    const res = await getModelPerformance()
+    modelPerformanceList.value = res.data?.models || []
+  } catch {
+    modelPerformanceList.value = []
   }
 }
 
@@ -396,11 +445,14 @@ onMounted(() => {
   fetchAlerts()
   fetchHybridStatus()
   fetchHybridPerf()
+  fetchModelPerformance()
   fetchCcswitchStatus()
   // 每 10 秒自动刷新
   refreshTimer = setInterval(() => {
     fetchDashboard()
     fetchHybridStatus()
+    fetchHybridPerf()
+    fetchModelPerformance()
     fetchCcswitchStatus()
   }, 10000)
 })

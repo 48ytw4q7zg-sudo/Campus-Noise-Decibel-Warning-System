@@ -298,7 +298,13 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import * as echarts from 'echarts';
+import { echarts } from '@/utils/echarts';
+import {
+  formatPercent,
+  getHybridModeEntries,
+  getHybridModeLabel,
+  normalizeHybridPerformance
+} from '@/utils/hybrid';
 import { useUserStore } from '@/stores/user';
 import {
   getThresholdRules,
@@ -477,12 +483,6 @@ function formatNumber(val, digits) {
   return Number(val).toFixed(digits);
 }
 
-function formatPercent(val) {
-  if (val == null) return '--';
-  if (val > 1) return val.toFixed(1) + '%';
-  return (val * 100).toFixed(1) + '%';
-}
-
 // ===== Tab: 自适应阈值 =====
 const adaptiveData = ref([]);
 const adaptiveLoading = ref(false);
@@ -530,22 +530,16 @@ const abnormalRateColor = computed(() => {
 });
 
 // 是否有模式分布数据
-const hasModeDistribution = computed(() => {
-  const dist = hybridPerformance.value?.modeDistribution;
-  if (!dist) return false;
-  if (Array.isArray(dist)) return dist.length > 0;
-  return Object.keys(dist).length > 0;
-});
+const hasModeDistribution = computed(() => getHybridModeEntries(hybridPerformance.value).length > 0);
 
 // 模式显示标签
 function modeLabel(mode) {
-  const map = { STAT_ADAPTIVE: '统计自适应', RULE_BASED: '规则基础' };
-  return map[mode] || mode || '--';
+  return getHybridModeLabel(mode);
 }
 
 // 模式标签颜色
 function modeTagType(mode) {
-  const map = { STAT_ADAPTIVE: 'success', RULE_BASED: 'warning' };
+  const map = { STAT_ADAPTIVE: 'success', ADAPTIVE: 'success', RULE_BASED: 'warning', HYBRID: 'primary' };
   return map[mode] || 'info';
 }
 
@@ -565,7 +559,7 @@ const fetchHybridPerformance = async () => {
   hybridPerfLoading.value = true;
   try {
     const res = await getHybridPerformance();
-    hybridPerformance.value = res.data || null;
+    hybridPerformance.value = normalizeHybridPerformance(res.data);
     await nextTick();
     renderHybridPie();
   } catch (e) {
@@ -578,24 +572,17 @@ const fetchHybridPerformance = async () => {
 // 渲染模式分布饼图
 const renderHybridPie = () => {
   if (!hybridPieRef.value) return;
-  const dist = hybridPerformance.value?.modeDistribution;
-  if (!dist) return;
+  const pieData = getHybridModeEntries(hybridPerformance.value).map(({ label, value }) => ({
+    name: label,
+    value
+  }));
+  if (pieData.length === 0) {
+    hybridPieInstance?.clear();
+    return;
+  }
 
   if (!hybridPieInstance) {
     hybridPieInstance = echarts.init(hybridPieRef.value);
-  }
-
-  let pieData;
-  if (Array.isArray(dist)) {
-    pieData = dist.map((d) => ({
-      name: modeLabel(d.mode || d.name),
-      value: d.percentage != null ? d.percentage : d.value
-    }));
-  } else {
-    pieData = Object.entries(dist).map(([mode, val]) => ({
-      name: modeLabel(mode),
-      value: val
-    }));
   }
 
   const option = {

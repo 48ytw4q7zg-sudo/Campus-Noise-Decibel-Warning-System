@@ -17,6 +17,10 @@ dist/
 *.iml
 .vscode/
 
+# Agent local machine config
+.claude/settings.local.json
+.codex/config.toml
+
 # OS
 .DS_Store
 Thumbs.db

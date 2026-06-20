@@ -4,7 +4,9 @@ import com.example.noise.common.BusinessException;
 import com.example.noise.service.CcswitchService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -27,131 +29,150 @@ import java.util.Map;
 public class CcswitchServiceImpl implements CcswitchService {
 
   private static final Logger log = LoggerFactory.getLogger(CcswitchServiceImpl.class);
+  private static final ParameterizedTypeReference<Map<String, Object>> MAP_RESPONSE_TYPE =
+      new ParameterizedTypeReference<>() {};
+
+  private final RestTemplate restTemplate;
 
   /** ccswitch Flask 服务基地址（application.yml 中配置，默认 http://localhost:5000） */
   @Value("${ccswitch.base-url:http://localhost:5000}")
   private String baseUrl;
 
+  public CcswitchServiceImpl(RestTemplateBuilder restTemplateBuilder) {
+    this(restTemplateBuilder.build());
+  }
+
+  CcswitchServiceImpl(RestTemplate restTemplate) {
+    this.restTemplate = restTemplate;
+  }
+
   @Override
   public Map<String, Object> getStatus() {
-    try {
-      RestTemplate rest = new RestTemplate();
-      String url = baseUrl + "/api/health";
-      ResponseEntity<Map> response = rest.getForEntity(url, Map.class);
-      return extractBody(response);
-    } catch (RestClientException e) {
-      log.warn("ccswitch 服务不可用（GET /api/health）: {}", e.getMessage());
-      throw new BusinessException(7001, "ccswitch 服务不可用");
-    }
+    return exchange(
+        "/api/health",
+        HttpMethod.GET,
+        null,
+        7001,
+        "ccswitch 服务不可用",
+        "ccswitch 服务不可用（GET /api/health）"
+    );
   }
 
   @Override
   public Map<String, Object> reloadConfig() {
-    try {
-      RestTemplate rest = new RestTemplate();
-      String url = baseUrl + "/api/config/reload";
-      // POST 空请求体
-      HttpHeaders headers = new HttpHeaders();
-      HttpEntity<Void> entity = new HttpEntity<>(headers);
-      ResponseEntity<Map> response = rest.exchange(url, HttpMethod.POST, entity, Map.class);
-      return extractBody(response);
-    } catch (RestClientException e) {
-      log.warn("ccswitch 配置重载失败（POST /api/config/reload）: {}", e.getMessage());
-      throw new BusinessException(7002, "配置重载失败");
-    }
+    return exchange(
+        "/api/config/reload",
+        HttpMethod.POST,
+        null,
+        7002,
+        "配置重载失败",
+        "ccswitch 配置重载失败（POST /api/config/reload）"
+    );
   }
 
   @Override
   public Map<String, Object> getThresholdRules() {
-    try {
-      RestTemplate rest = new RestTemplate();
-      String url = baseUrl + "/api/threshold-rules";
-      ResponseEntity<Map> response = rest.getForEntity(url, Map.class);
-      return extractBody(response);
-    } catch (RestClientException e) {
-      log.warn("获取 ccswitch 阈值规则失败（GET /api/threshold-rules）: {}", e.getMessage());
-      throw new BusinessException(7001, "ccswitch 服务不可用");
-    }
+    return exchange(
+        "/api/threshold-rules",
+        HttpMethod.GET,
+        null,
+        7001,
+        "ccswitch 服务不可用",
+        "获取 ccswitch 阈值规则失败（GET /api/threshold-rules）"
+    );
   }
 
   @Override
   public Map<String, Object> reloadThresholdRules() {
-    try {
-      RestTemplate rest = new RestTemplate();
-      String url = baseUrl + "/api/threshold-rules/reload";
-      HttpHeaders headers = new HttpHeaders();
-      HttpEntity<Void> entity = new HttpEntity<>(headers);
-      ResponseEntity<Map> response = rest.exchange(url, HttpMethod.POST, entity, Map.class);
-      return extractBody(response);
-    } catch (RestClientException e) {
-      log.warn("ccswitch 阈值规则重载失败（POST /api/threshold-rules/reload）: {}", e.getMessage());
-      throw new BusinessException(7001, "ccswitch 服务不可用");
-    }
+    return exchange(
+        "/api/threshold-rules/reload",
+        HttpMethod.POST,
+        null,
+        7001,
+        "ccswitch 服务不可用",
+        "ccswitch 阈值规则重载失败（POST /api/threshold-rules/reload）"
+    );
   }
 
   @Override
   public Map<String, Object> computeThreshold(Map<String, Object> request) {
-    try {
-      RestTemplate rest = new RestTemplate();
-      String url = baseUrl + "/api/threshold/compute";
-      HttpHeaders headers = new HttpHeaders();
-      HttpEntity<Map<String, Object>> entity = new HttpEntity<>(request, headers);
-      ResponseEntity<Map> response = rest.exchange(url, HttpMethod.POST, entity, Map.class);
-      return extractBody(response);
-    } catch (RestClientException e) {
-      log.warn("ccswitch 阈值计算失败（POST /api/threshold/compute）: {}", e.getMessage());
-      throw new BusinessException(7001, "ccswitch 服务不可用");
-    }
+    return exchange(
+        "/api/threshold/compute",
+        HttpMethod.POST,
+        request,
+        7001,
+        "ccswitch 服务不可用",
+        "ccswitch 阈值计算失败（POST /api/threshold/compute）"
+    );
   }
 
   @Override
   public Map<String, Object> batchComputeThreshold(Map<String, Object> request) {
-    try {
-      RestTemplate rest = new RestTemplate();
-      String url = baseUrl + "/api/threshold/batch-compute";
-      HttpHeaders headers = new HttpHeaders();
-      HttpEntity<Map<String, Object>> entity = new HttpEntity<>(request, headers);
-      ResponseEntity<Map> response = rest.exchange(url, HttpMethod.POST, entity, Map.class);
-      return extractBody(response);
-    } catch (RestClientException e) {
-      log.warn("ccswitch 批量阈值计算失败（POST /api/threshold/batch-compute）: {}", e.getMessage());
-      throw new BusinessException(7001, "ccswitch 服务不可用");
-    }
+    return exchange(
+        "/api/threshold/batch-compute",
+        HttpMethod.POST,
+        request,
+        7001,
+        "ccswitch 服务不可用",
+        "ccswitch 批量阈值计算失败（POST /api/threshold/batch-compute）"
+    );
   }
 
   @Override
   public Map<String, Object> updateAreaConfig(Map<String, Object> config) {
-    try {
-      RestTemplate rest = new RestTemplate();
-      String url = baseUrl + "/api/threshold/area-config";
-      HttpHeaders headers = new HttpHeaders();
-      HttpEntity<Map<String, Object>> entity = new HttpEntity<>(config, headers);
-      ResponseEntity<Map> response = rest.exchange(url, HttpMethod.PUT, entity, Map.class);
-      return extractBody(response);
-    } catch (RestClientException e) {
-      log.warn("ccswitch 更新区域自适应参数失败（PUT /api/threshold/area-config）: {}", e.getMessage());
-      throw new BusinessException(7001, "ccswitch 服务不可用");
-    }
+    return exchange(
+        "/api/threshold/area-config",
+        HttpMethod.PUT,
+        config,
+        7001,
+        "ccswitch 服务不可用",
+        "ccswitch 更新区域自适应参数失败（PUT /api/threshold/area-config）"
+    );
   }
 
   @Override
   public Map<String, Object> getAreaConfig() {
+    return exchange(
+        "/api/threshold/area-config",
+        HttpMethod.GET,
+        null,
+        7001,
+        "ccswitch 服务不可用",
+        "查询 ccswitch 区域自适应参数失败（GET /api/threshold/area-config）"
+    );
+  }
+
+  private Map<String, Object> exchange(
+      String path,
+      HttpMethod method,
+      Map<String, Object> body,
+      int errorCode,
+      String errorMessage,
+      String logMessage
+  ) {
     try {
-      RestTemplate rest = new RestTemplate();
-      String url = baseUrl + "/api/threshold/area-config";
-      ResponseEntity<Map> response = rest.getForEntity(url, Map.class);
+      HttpEntity<?> entity = createEntity(body);
+      ResponseEntity<Map<String, Object>> response =
+          restTemplate.exchange(baseUrl + path, method, entity, MAP_RESPONSE_TYPE);
       return extractBody(response);
     } catch (RestClientException e) {
-      log.warn("查询 ccswitch 区域自适应参数失败（GET /api/threshold/area-config）: {}", e.getMessage());
-      throw new BusinessException(7001, "ccswitch 服务不可用");
+      log.warn("{}: {}", logMessage, e.getMessage());
+      throw new BusinessException(errorCode, errorMessage);
     }
+  }
+
+  private HttpEntity<?> createEntity(Map<String, Object> body) {
+    HttpHeaders headers = new HttpHeaders();
+    if (body == null) {
+      return new HttpEntity<>(headers);
+    }
+    return new HttpEntity<>(body, headers);
   }
 
   /**
    * 从 ResponseEntity 提取 Map 体，null 时返回空 Map。
    */
-  @SuppressWarnings("rawtypes")
-  private Map<String, Object> extractBody(ResponseEntity<Map> response) {
+  private Map<String, Object> extractBody(ResponseEntity<Map<String, Object>> response) {
     if (response == null || response.getBody() == null) {
       return Collections.emptyMap();
     }

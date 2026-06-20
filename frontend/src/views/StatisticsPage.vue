@@ -54,8 +54,8 @@
                 </div>
                 <div class="stat-item">
                   <span class="stat-label">异常率</span>
-                  <span class="stat-value" :class="{ 'text-danger': item.abnormalRate > 20 }">
-                    {{ item.abnormalRate != null ? (item.abnormalRate * 100).toFixed(1) + '%' : '--' }}
+                  <span class="stat-value" :class="{ 'text-danger': toPercentValue(item.abnormalRate, 0) > 20 }">
+                    {{ formatPercent(item.abnormalRate) }}
                   </span>
                 </div>
                 <div class="stat-item">
@@ -81,10 +81,12 @@
             class="model-info-alert"
           >
             <template #title>
-              <span class="alert-title">ccswitch 混合动态阈值模型 — 准确率 92.6%（较固定阈值 78.0% 提升 14.6%）</span>
+              <span class="alert-title">
+                ccswitch 混合动态阈值模型 — 准确率 {{ formatPercent(hybridAccuracy) }}（较固定阈值 {{ formatPercent(fixedThresholdAccuracy) }} 提升 {{ formatPercentPoint(hybridAccuracyGain) }}）
+              </span>
             </template>
             <div class="alert-body">
-              正常时段使用统计自适应（μ±k×σ）滑动窗口计算动态阈值；特殊时段（考试周/午休/夜间静校）或连续3个窗口异常率>10%时自动回退业务规则增强判断。混合模型融合两者优势，误报率仅4.0%。
+              正常时段使用统计自适应（μ±k×σ）滑动窗口计算动态阈值；特殊时段（考试周/午休/夜间静校）或连续3个窗口异常率>10%时自动回退业务规则增强判断。混合模型融合两者优势，误报率 {{ formatPercent(hybridFalsePositiveRate) }}。
             </div>
           </el-alert>
 
@@ -92,29 +94,29 @@
           <el-card class="mode-dist-card" shadow="never">
             <div class="mode-dist-header">
               <span class="mode-dist-title">实时模型判定分布</span>
-              <span class="mode-dist-total" v-if="hybridPerf">截止目前共判定 {{ hybridPerf.totalJudged || 0 }} 条记录</span>
+              <span class="mode-dist-total" v-if="hybridPerf">截止目前共判定 {{ hybridTotalJudged }} 条记录</span>
             </div>
-            <div class="mode-dist-bars" v-if="hybridPerf && hybridPerf.modeDistribution">
+            <div class="mode-dist-bars" v-if="hybridModeDistribution">
               <div class="mode-bar-item">
                 <div class="mode-bar-label">RULE_BASED 业务规则</div>
                 <div class="mode-bar-track">
                   <div class="mode-bar-fill rule-fill" :style="{ width: rulePercent + '%' }"></div>
                 </div>
-                <span class="mode-bar-count">{{ hybridPerf.modeDistribution.RULE_BASED || 0 }}</span>
+                <span class="mode-bar-count">{{ ruleBasedCount }}</span>
               </div>
               <div class="mode-bar-item">
                 <div class="mode-bar-label">STAT_ADAPTIVE 统计自适应</div>
                 <div class="mode-bar-track">
                   <div class="mode-bar-fill adaptive-fill" :style="{ width: adaptivePercent + '%' }"></div>
                 </div>
-                <span class="mode-bar-count">{{ hybridPerf.modeDistribution.ADAPTIVE || 0 }}</span>
+                <span class="mode-bar-count">{{ adaptiveCount }}</span>
               </div>
               <div class="mode-bar-item">
                 <div class="mode-bar-label">HYBRID 混合模型</div>
                 <div class="mode-bar-track">
                   <div class="mode-bar-fill hybrid-fill" :style="{ width: hybridPercent + '%' }"></div>
                 </div>
-                <span class="mode-bar-count">{{ hybridPerf.modeDistribution.HYBRID || 0 }}</span>
+                <span class="mode-bar-count">{{ hybridCount }}</span>
               </div>
             </div>
             <div v-else class="empty-hint-small">暂无判定分布数据</div>
@@ -148,7 +150,17 @@
 
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
-import * as echarts from 'echarts';
+import { echarts } from '@/utils/echarts';
+import {
+  formatPercent,
+  formatPercentPoint,
+  getHybridJudgedCount,
+  getHybridMetric,
+  getHybridModeCount,
+  getHybridModeDistribution,
+  normalizeHybridPerformance,
+  toPercentValue
+} from '@/utils/hybrid';
 import { useUserStore } from '@/stores/user';
 import { getTimeseries, getAreaStats, getModelPerformance, getHeatmap, getRadar } from '@/api/statistics';
 import { getHybridPerformance } from '@/api/threshold';
@@ -325,7 +337,7 @@ const renderAreaChart = () => {
   const locations = data.map((d) => d.location);
   const avgDecibel = data.map((d) => (d.avgDecibel != null ? Number(d.avgDecibel.toFixed(1)) : 0));
   const abnormalRate = data.map((d) =>
-    d.abnormalRate != null ? Number((d.abnormalRate * 100).toFixed(1)) : 0
+    Number(toPercentValue(d.abnormalRate, 0).toFixed(1))
   );
 
   const option = {
@@ -400,27 +412,41 @@ const modelChartData = ref([]);
 const modelLoading = ref(false);
 const hybridPerf = ref(null);
 
-// 模型分布百分比
-const totalJudged = computed(() => {
-  if (!hybridPerf.value || !hybridPerf.value.modeDistribution) return 1;
-  const d = hybridPerf.value.modeDistribution;
-  return (d.RULE_BASED || 0) + (d.ADAPTIVE || 0) + (d.HYBRID || 0) || 1;
+const hybridModel = computed(() => findModelByName('混合阈值'));
+const fixedThresholdModel = computed(() => findModelByName('固定阈值'));
+const hybridAccuracy = computed(() => toPercentValue(getHybridMetric(hybridPerf.value, 'accuracy', hybridModel.value)));
+const fixedThresholdAccuracy = computed(() => toPercentValue(getHybridMetric(null, 'accuracy', fixedThresholdModel.value)));
+const hybridFalsePositiveRate = computed(() =>
+  toPercentValue(getHybridMetric(hybridPerf.value, 'falsePositiveRate', hybridModel.value, 'fpr'))
+);
+const hybridModeDistribution = computed(() => getHybridModeDistribution(hybridPerf.value));
+const hybridTotalJudged = computed(() => getHybridJudgedCount(hybridPerf.value));
+const ruleBasedCount = computed(() => getHybridModeCount(hybridPerf.value, 'RULE_BASED'));
+const adaptiveCount = computed(() => getHybridModeCount(hybridPerf.value, 'ADAPTIVE'));
+const hybridCount = computed(() => getHybridModeCount(hybridPerf.value, 'HYBRID'));
+const hybridAccuracyGain = computed(() => {
+  if (hybridAccuracy.value == null || fixedThresholdAccuracy.value == null) {
+    return null;
+  }
+  return hybridAccuracy.value - fixedThresholdAccuracy.value;
 });
-const rulePercent = computed(() =>
-  hybridPerf.value && hybridPerf.value.modeDistribution
-    ? ((hybridPerf.value.modeDistribution.RULE_BASED || 0) / totalJudged.value * 100).toFixed(0)
-    : 0
-);
-const adaptivePercent = computed(() =>
-  hybridPerf.value && hybridPerf.value.modeDistribution
-    ? ((hybridPerf.value.modeDistribution.ADAPTIVE || 0) / totalJudged.value * 100).toFixed(0)
-    : 0
-);
-const hybridPercent = computed(() =>
-  hybridPerf.value && hybridPerf.value.modeDistribution
-    ? ((hybridPerf.value.modeDistribution.HYBRID || 0) / totalJudged.value * 100).toFixed(0)
-    : 0
-);
+
+function findModelByName(name) {
+  return modelChartData.value.find((item) => item.modelName === name) || null;
+}
+
+// 模型分布百分比
+const totalModeCount = computed(() => ruleBasedCount.value + adaptiveCount.value + hybridCount.value);
+const rulePercent = computed(() => modePercent(ruleBasedCount.value));
+const adaptivePercent = computed(() => modePercent(adaptiveCount.value));
+const hybridPercent = computed(() => modePercent(hybridCount.value));
+
+function modePercent(count) {
+  if (!hybridModeDistribution.value || totalModeCount.value === 0) {
+    return 0;
+  }
+  return (count / totalModeCount.value * 100).toFixed(0);
+}
 
 const fetchModelPerformance = async () => {
   modelLoading.value = true;
@@ -439,7 +465,7 @@ const fetchModelPerformance = async () => {
 const fetchHybridPerf = async () => {
   try {
     const res = await getHybridPerformance();
-    hybridPerf.value = res.data;
+    hybridPerf.value = normalizeHybridPerformance(res.data);
   } catch {
     hybridPerf.value = null;
   }
@@ -459,10 +485,10 @@ const renderModelCharts = () => {
     }
 
     const indicatorMap = {
-      accuracy: { name: '准确率', max: 1 },
-      precision: { name: '精确率', max: 1 },
-      recall: { name: '召回率', max: 1 },
-      f1Score: { name: 'F1 分数', max: 1 }
+      accuracy: { name: '准确率', max: 100 },
+      precision: { name: '精确率', max: 100 },
+      recall: { name: '召回率', max: 100 },
+      f1Score: { name: 'F1 分数', max: 100 }
     };
 
     const colors = ['#409EFF', '#67C23A', '#E6A23C', '#F56C6C'];
@@ -484,7 +510,7 @@ const renderModelCharts = () => {
           type: 'radar',
           data: data.map((d, i) => ({
             name: d.modelName,
-            value: metrics.map((m) => (d[m] != null ? Number(d[m].toFixed(4)) : 0)),
+            value: metrics.map((m) => Number(toPercentValue(d[m], 0).toFixed(1))),
             lineStyle: { color: colors[i % colors.length] },
             areaStyle: { color: colors[i % colors.length], opacity: 0.1 },
             itemStyle: { color: colors[i % colors.length] }
@@ -528,16 +554,16 @@ const renderModelCharts = () => {
       },
       yAxis: {
         type: 'value',
-        name: '数值',
+        name: '百分比 (%)',
         min: 0,
-        max: 1
+        max: 100
       },
       series: modelNames.map((name, i) => ({
         name,
         type: 'bar',
         data: allMetrics.map((m) => {
           const val = data[i]?.[m];
-          return val != null ? Number(val.toFixed(4)) : 0;
+          return Number(toPercentValue(val, 0).toFixed(1));
         }),
         barMaxWidth: 50
       }))
@@ -574,6 +600,11 @@ const renderHeatmapChart = () => {
   }
 
   const { xLabels = [], yLabels = [], data = [] } = heatmapData.value;
+  const seriesData = Array.isArray(data[0])
+    ? data.flatMap((row, yIndex) =>
+        row.map((value, xIndex) => [xIndex, yIndex, Number(value)])
+      )
+    : data;
 
   const option = {
     title: {
@@ -622,7 +653,7 @@ const renderHeatmapChart = () => {
     series: [
       {
         type: 'heatmap',
-        data: data,
+        data: seriesData,
         label: {
           show: true,
           formatter: (p) => {
@@ -661,7 +692,7 @@ const fetchRadar = async () => {
       radarData.value = raw;
       radarDimLabels.value = [];
     } else {
-      radarData.value = raw.locations || raw.list || raw.items || [];
+      radarData.value = raw.locations || raw.list || raw.items || raw.data || [];
       radarDimLabels.value = raw.dimensionLabels || [];
     }
     await nextTick();
@@ -683,7 +714,7 @@ const renderMultiRadarChart = () => {
   const locations = radarData.value;
   const dimLabels = radarDimLabels.value.length > 0
     ? radarDimLabels.value
-    : (locations[0]?.dimensions?.map((d) => d.name) || []);
+    : (locations[0]?.dimensions?.map((d, index) => (typeof d === 'object' ? d.name : `维度${index + 1}`)) || []);
 
   if (dimLabels.length === 0) return;
 
@@ -712,9 +743,9 @@ const renderMultiRadarChart = () => {
         type: 'radar',
         data: locations.map((item, i) => ({
           name: item.location,
-          value: dimLabels.map((label) => {
-            const dim = item.dimensions?.find((d) => d.name === label);
-            return dim?.value != null ? Number(dim.value.toFixed(1)) : 0;
+          value: dimLabels.map((label, index) => {
+            const dim = getRadarDimension(item.dimensions, label, index);
+            return dim != null ? Number(Number(dim).toFixed(1)) : 0;
           }),
           lineStyle: { color: colors[i % colors.length] },
           areaStyle: { color: colors[i % colors.length], opacity: 0.1 },
@@ -726,6 +757,16 @@ const renderMultiRadarChart = () => {
 
   multiRadarChartInstance.setOption(option, true);
 };
+
+function getRadarDimension(dimensions, label, index) {
+  if (!Array.isArray(dimensions)) return null;
+  const indexedValue = dimensions[index];
+  if (indexedValue != null && typeof indexedValue !== 'object') {
+    return indexedValue;
+  }
+  const namedValue = dimensions.find((dimension) => dimension?.name === label);
+  return namedValue?.value ?? null;
+}
 
 // ===== Tab 切换触发首次加载 =====
 const handleTabChange = (tabName) => {
