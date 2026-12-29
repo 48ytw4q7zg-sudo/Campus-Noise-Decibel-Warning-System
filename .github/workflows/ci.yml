@@ -1,0 +1,101 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Spring Boot backend tests (Java 21 / MySQL 8.4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: noise-ci-root
+          MYSQL_DATABASE: noise_db
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pnoise-ci-root"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:3306/noise_db?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&useSSL=false
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: noise-ci-root
+      JWT_SECRET: ci-only-synthetic-secret-not-for-production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Initialize disposable CI schema
+        run: mysql -h 127.0.0.1 -uroot -pnoise-ci-root noise_db < sql/01-init.sql
+      - name: Run backend tests
+        run: mvn -B -f backend/pom.xml test --no-transfer-progress
+
+  frontend:
+    name: Vue frontend build (Node 24 / pnpm 10)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - uses: pnpm/action-setup@v4
+        with:
+          version: "10.33.4"
+      - name: Install locked dependencies and build
+        working-directory: frontend
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+  python-companion:
+    name: Python companion service syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Compile companion service
+        run: python -m compileall -q ccswitch_service
+
+  repo-hygiene:
+    name: Repository governance checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify governance files
+        run: |
+          test -f SECURITY.md
+          test -f CODEOWNERS
+          test -f CHANGELOG.md
+      - name: Reject merge-conflict markers in source
+        shell: bash
+        run: |
+          set +e
+          git grep -nE '^(<<<<<<<|=======|>>>>>>>)' -- ':!*.md'
+          result=$?
+          set -e
+          if [ "$result" -eq 0 ]; then
+            echo "Merge-conflict markers found."
+            exit 1
+          elif [ "$result" -ne 1 ]; then
+            exit "$result"
+          fi

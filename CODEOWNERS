@@ -1,0 +1,8 @@
+# Default reviewer
+* @48ytw4q7zg-sudo
+
+# Sensor data, backend authorization, UI and database
+/backend/ @48ytw4q7zg-sudo
+/frontend/ @48ytw4q7zg-sudo
+/ccswitch_service/ @48ytw4q7zg-sudo
+/sql/ @48ytw4q7zg-sudo
