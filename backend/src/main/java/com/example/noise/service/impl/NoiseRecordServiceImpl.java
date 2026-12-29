@@ -33,11 +33,11 @@ import java.util.concurrent.ThreadLocalRandom;
 @Service
 public class NoiseRecordServiceImpl implements NoiseRecordService {
 
-  /** 合法的四大功能区（单一权威源） */
-  private static final Set<String> VALID_LOCATIONS = Set.of("图书馆", "食堂", "操场", "宿舍");
+  /** 四大功能区及其稳定展示顺序（仪表盘与模拟器共用单一权威源） */
+  private static final List<String> AREAS = List.of("图书馆", "食堂", "操场", "宿舍");
 
-  /** 四大功能区列表（getLatestPerArea / 模拟器 遍历顺序 · R-07-BE-4: 源于 VALID_LOCATIONS） */
-  private static final List<String> AREAS = new ArrayList<>(VALID_LOCATIONS);
+  /** 合法的四大功能区；Set 仅用于 O(1) 输入校验，不参与展示排序。 */
+  private static final Set<String> VALID_LOCATIONS = Set.copyOf(AREAS);
 
   /** 分贝值下限 */
   private static final double DECIBEL_MIN = 20.0;
