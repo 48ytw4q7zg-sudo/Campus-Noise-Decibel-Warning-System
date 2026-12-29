@@ -57,7 +57,7 @@ class NoiseRecordServiceImplTest {
     record.setLocation(location);
     record.setDecibel(new java.math.BigDecimal("60.0"));
     record.setTimePoint(LocalDateTime.of(2026, 12, 29, 10, 0));
-    record.setIsAbnormal(false);
+    record.setIsAbnormal(0);
     return record;
   }
 }
