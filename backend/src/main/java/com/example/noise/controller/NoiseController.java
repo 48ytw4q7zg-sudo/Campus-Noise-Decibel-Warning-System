@@ -10,8 +10,6 @@ import com.example.noise.entity.dto.NoiseRecordBatchDTO;
 import com.example.noise.entity.dto.NoiseRecordRequest;
 import com.example.noise.mapper.NoiseRecordMapper;
 import com.example.noise.service.NoiseRecordService;
-import com.example.noise.util.JwtUtils;
-import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
@@ -55,21 +53,13 @@ public class NoiseController {
   @PostMapping("/api/noise/records")
   public Result<Map<String, Long>> createRecord(@Valid @RequestBody NoiseRecordRequest req,
                                                  HttpServletRequest request) {
-    // 双通道识别：从 Authorization Header 判断
+    // Only requests without Authorization are treated as sensor reports.
+    // Authenticated requests must carry an administrator role; invalid tokens are
+    // rejected by LoginInterceptor and ordinary users cannot downgrade to sensor mode.
     String authHeader = request.getHeader("Authorization");
-    boolean isSensor = true;
-
-    if (authHeader != null && authHeader.startsWith("Bearer ")) {
-      try {
-        String token = authHeader.substring(7);
-        Claims claims = JwtUtils.parseToken(token);
-        String role = (String) claims.get("role");
-        if ("管理员".equals(role)) {
-          isSensor = false; // 管理员通道
-        }
-      } catch (Exception e) {
-        // token 无效，降级为传感器通道
-      }
+    boolean isSensor = authHeader == null || authHeader.isBlank();
+    if (!isSensor && !"管理员".equals(request.getAttribute("role"))) {
+      throw new BusinessException(403, "仅管理员可手动录入噪声数据");
     }
 
     Long id = noiseRecordService.createRecord(req, isSensor);

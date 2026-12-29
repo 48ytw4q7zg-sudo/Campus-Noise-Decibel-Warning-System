@@ -16,6 +16,20 @@ public class LoginInterceptor implements HandlerInterceptor {
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response,
                              Object handler) throws Exception {
         String authHeader = request.getHeader("Authorization");
+        // Preserve the legacy unauthenticated sensor-ingest channel only for the exact
+        // POST endpoint. GET /api/noise/records and every other method remain authenticated.
+        String requestPath = request.getRequestURI();
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && requestPath.startsWith(contextPath)) {
+            requestPath = requestPath.substring(contextPath.length());
+        }
+        boolean anonymousSensorIngest =
+                "POST".equalsIgnoreCase(request.getMethod())
+                && "/api/noise/records".equals(requestPath)
+                && (authHeader == null || authHeader.isBlank());
+        if (anonymousSensorIngest) {
+            return true;
+        }
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
             response.setStatus(401);
             response.setContentType("application/json;charset=UTF-8");
