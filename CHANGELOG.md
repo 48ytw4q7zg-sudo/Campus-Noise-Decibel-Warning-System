@@ -4,6 +4,9 @@ All notable changes to the Campus Noise Decibel Warning System are documented he
 
 ## [Unreleased]
 
+### Fixed
+- Keep dashboard area ordering deterministic instead of deriving it from Set iteration order.
+
 ### Security
 - Restrict anonymous noise ingestion to unauthenticated POST requests on `/api/noise/records`; restore authentication for GET queries and all other methods on that path.
 - Reject invalid/ordinary-user bearer requests from the sensor-ingest path instead of silently downgrading them to sensor mode; only a request without Authorization is treated as sensor traffic.
