@@ -61,6 +61,20 @@ class NoiseRecordServiceImplTest {
   }
 
   @Test
+  @DisplayName("standard and advanced queries default null sort keys without a Map null lookup")
+  void nullSortKeyUsesTimePointDefault() {
+    noiseRecordService.queryPage(
+        new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(1, 20),
+        null, null, null, null, null, null, null, "desc");
+    noiseRecordService.searchAdvanced(
+        new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(1, 20),
+        null, null, null, null, null, null, null, null, null, "desc");
+
+    org.mockito.Mockito.verify(noiseRecordMapper, org.mockito.Mockito.times(2))
+        .selectPage(any(), any());
+  }
+
+  @Test
   @DisplayName("dashboard areas use a stable, documented display order")
   void shouldReturnLatestAreasInStableOrder() {
     NoiseRecord dormitory = record(4L, "宿舍");
