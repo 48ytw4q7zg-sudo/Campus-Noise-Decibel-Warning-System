@@ -1,8 +1,11 @@
 package com.example.noise.service.impl;
 
+import com.example.noise.entity.CalibrationRecord;
 import com.example.noise.entity.NoiseRecord;
 import com.example.noise.entity.dto.NoiseLatestVO;
+import com.example.noise.mapper.CalibrationRecordMapper;
 import com.example.noise.mapper.NoiseRecordMapper;
+import com.example.noise.entity.dto.NoiseRecordRequest;
 import com.example.noise.service.ThresholdService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,6 +26,9 @@ class NoiseRecordServiceImplTest {
 
   @Mock
   private NoiseRecordMapper noiseRecordMapper;
+
+  @Mock
+  private CalibrationRecordMapper calibrationRecordMapper;
 
   @Mock
   private ThresholdService thresholdService;
@@ -49,6 +55,59 @@ class NoiseRecordServiceImplTest {
     assertThat(result)
         .extracting(NoiseLatestVO::getLocation)
         .containsExactly("图书馆", "食堂", "操场", "宿舍");
+  }
+
+
+  @Test
+  @DisplayName("calibration offset is applied while raw reading and applied calibration remain auditable")
+  void sensorReadingUsesLatestCalibration() {
+    CalibrationRecord calibration = new CalibrationRecord();
+    calibration.setId(41L);
+    calibration.setDeviceId("sensor-01");
+    calibration.setLocation("图书馆");
+    calibration.setOffsetDb(new java.math.BigDecimal("1.50"));
+    when(noiseRecordMapper.selectOne(any())).thenReturn(null);
+    when(calibrationRecordMapper.selectOne(any())).thenReturn(calibration);
+    when(noiseRecordMapper.insert(any(NoiseRecord.class))).thenAnswer(invocation -> {
+      ((NoiseRecord) invocation.getArgument(0)).setId(99L);
+      return 1;
+    });
+
+    NoiseRecordRequest request = new NoiseRecordRequest();
+    request.setLocation("图书馆");
+    request.setDecibel(66.0);
+    request.setDeviceId("sensor-01");
+    request.setEventId("evt-2027-0001");
+    Long id = noiseRecordService.createRecord(request, true);
+
+    assertThat(id).isEqualTo(99L);
+    org.mockito.ArgumentCaptor<NoiseRecord> saved =
+        org.mockito.ArgumentCaptor.forClass(NoiseRecord.class);
+    org.mockito.Mockito.verify(noiseRecordMapper).insert(saved.capture());
+    assertThat(saved.getValue().getRawDecibel()).isEqualByComparingTo("66.0");
+    assertThat(saved.getValue().getDecibel()).isEqualByComparingTo("67.5");
+    assertThat(saved.getValue().getCalibrationId()).isEqualTo(41L);
+    assertThat(saved.getValue().getCalibrationOffsetDb()).isEqualByComparingTo("1.50");
+    assertThat(saved.getValue().getSourceEventId()).isEqualTo("evt-2027-0001");
+  }
+
+  @Test
+  @DisplayName("replayed offline event returns original record without reinserting")
+  void sensorOfflineRetryIsIdempotent() {
+    NoiseRecord existing = record(123L, "图书馆");
+    existing.setDeviceId("sensor-01");
+    existing.setSourceEventId("evt-stable-7");
+    when(noiseRecordMapper.selectOne(any())).thenReturn(existing);
+
+    NoiseRecordRequest request = new NoiseRecordRequest();
+    request.setLocation("图书馆");
+    request.setDecibel(55.0);
+    request.setDeviceId("sensor-01");
+    request.setEventId("evt-stable-7");
+
+    assertThat(noiseRecordService.createRecord(request, true)).isEqualTo(123L);
+    org.mockito.Mockito.verify(noiseRecordMapper, org.mockito.Mockito.never()).insert(any(NoiseRecord.class));
+    org.mockito.Mockito.verifyNoInteractions(calibrationRecordMapper);
   }
 
   private NoiseRecord record(Long id, String location) {
