@@ -107,6 +107,10 @@ public interface NoiseRecordMapper extends BaseMapper<NoiseRecord> {
   List<Map<String, Object>> selectAlertedRecordInfo(@Param("dateFrom") String dateFrom,
                                                      @Param("dateTo") String dateTo);
 
+  @Select("SELECT * FROM noise_record WHERE location = #{location} AND is_abnormal IN (0,1) AND time_point <= #{beforeTime} ORDER BY time_point DESC, id DESC LIMIT 1")
+  NoiseRecord selectLatestJudgedBefore(@Param("location") String location,
+                                       @Param("beforeTime") java.time.LocalDateTime beforeTime);
+
   /**
    * 查询指定功能区最近已判定的噪声记录（用于滑动窗口自适应阈值计算）
    * 按时间点倒序，限制条数
