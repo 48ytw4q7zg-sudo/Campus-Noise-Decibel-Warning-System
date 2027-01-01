@@ -5,11 +5,13 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.example.noise.common.BusinessException;
 import com.example.noise.entity.AreaConfig;
+import com.example.noise.entity.CalibrationRecord;
 import com.example.noise.entity.NoiseRecord;
 import com.example.noise.entity.ThresholdRule;
 import com.example.noise.entity.dto.NoiseRecordBatchDTO;
 import com.example.noise.entity.dto.NoiseRecordRequest;
 import com.example.noise.entity.dto.NoiseLatestVO;
+import com.example.noise.mapper.CalibrationRecordMapper;
 import com.example.noise.mapper.NoiseRecordMapper;
 import com.example.noise.service.NoiseRecordService;
 import com.example.noise.service.ThresholdService;
@@ -68,11 +70,14 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
   );
 
   private final NoiseRecordMapper noiseRecordMapper;
+  private final CalibrationRecordMapper calibrationRecordMapper;
   private final ThresholdService thresholdService;
 
   public NoiseRecordServiceImpl(NoiseRecordMapper noiseRecordMapper,
+                                CalibrationRecordMapper calibrationRecordMapper,
                                 ThresholdService thresholdService) {
     this.noiseRecordMapper = noiseRecordMapper;
+    this.calibrationRecordMapper = calibrationRecordMapper;
     this.thresholdService = thresholdService;
   }
 
@@ -90,27 +95,71 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
       throw new BusinessException(2004, "分贝值不在合法范围内（20.0-120.0）");
     }
 
-    // 组装实体
+    // 双通道 deviceId 处理
+    String deviceId;
+    if (isSensor) {
+      deviceId = req.getDeviceId() != null && !req.getDeviceId().isBlank()
+          ? req.getDeviceId().trim() : SENSOR_DEFAULT_DEVICE_ID;
+      if (req.getEventId() != null && !req.getEventId().isBlank()) {
+        NoiseRecord existing = noiseRecordMapper.selectOne(new LambdaQueryWrapper<NoiseRecord>()
+            .eq(NoiseRecord::getDeviceId, deviceId)
+            .eq(NoiseRecord::getSourceEventId, req.getEventId().trim())
+            .last("LIMIT 1"));
+        if (existing != null) return existing.getId();
+      }
+    } else {
+      deviceId = MANUAL_DEVICE_PREFIX + System.currentTimeMillis();
+    }
+
+    BigDecimal rawDecibel = BigDecimal.valueOf(req.getDecibel()).setScale(1, RoundingMode.HALF_UP);
+    BigDecimal offset = BigDecimal.ZERO.setScale(2);
+    Long calibrationId = null;
+    if (isSensor) {
+      CalibrationRecord calibration = calibrationRecordMapper.selectOne(
+          new LambdaQueryWrapper<CalibrationRecord>()
+              .eq(CalibrationRecord::getDeviceId, deviceId)
+              .eq(CalibrationRecord::getLocation, req.getLocation())
+              .orderByDesc(CalibrationRecord::getCalibrationTime)
+              .last("LIMIT 1"));
+      if (calibration != null) {
+        offset = calibration.getOffsetDb() == null ? BigDecimal.ZERO : calibration.getOffsetDb();
+        calibrationId = calibration.getId();
+      }
+    }
+    BigDecimal calibratedDecibel = rawDecibel.add(offset).setScale(1, RoundingMode.HALF_UP);
+    if (calibratedDecibel.compareTo(BigDecimal.valueOf(DECIBEL_MIN)) < 0
+        || calibratedDecibel.compareTo(BigDecimal.valueOf(DECIBEL_MAX)) > 0) {
+      throw new BusinessException(2004, "校准后的分贝值超出合法范围（20.0-120.0）");
+    }
+
+    // 组装实体：保留原始读数、校准记录和偏移，审计时可还原实际计算值。
     NoiseRecord record = new NoiseRecord();
     record.setLocation(req.getLocation());
-    record.setDecibel(BigDecimal.valueOf(req.getDecibel()));
+    record.setRawDecibel(rawDecibel);
+    record.setCalibrationId(calibrationId);
+    record.setCalibrationOffsetDb(offset);
+    record.setDecibel(calibratedDecibel);
     record.setTimePoint(req.getTimePoint() != null ? req.getTimePoint() : LocalDateTime.now());
-
-    // 双通道 deviceId 处理
-    if (isSensor) {
-      // 传感器通道：优先取请求中的 deviceId（Controller 已从 X-Device-Id Header 提取），无则默认 SENSOR
-      record.setDeviceId(req.getDeviceId() != null && !req.getDeviceId().isEmpty()
-          ? req.getDeviceId() : SENSOR_DEFAULT_DEVICE_ID);
-    } else {
-      // 管理员通道：自动填充 MANUAL_ + 时间戳
-      record.setDeviceId(MANUAL_DEVICE_PREFIX + System.currentTimeMillis());
-    }
+    record.setDeviceId(deviceId);
+    record.setSourceEventId(isSensor && req.getEventId() != null && !req.getEventId().isBlank()
+        ? req.getEventId().trim() : null);
 
     // 默认值：未判断异常状态，使用基于规则的模型
     record.setIsAbnormal(null);
     record.setJudgedByModel(DEFAULT_JUDGED_BY_MODEL);
 
-    noiseRecordMapper.insert(record);
+    try {
+      noiseRecordMapper.insert(record);
+    } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+      if (isSensor && record.getSourceEventId() != null) {
+        NoiseRecord replay = noiseRecordMapper.selectOne(new LambdaQueryWrapper<NoiseRecord>()
+            .eq(NoiseRecord::getDeviceId, deviceId)
+            .eq(NoiseRecord::getSourceEventId, record.getSourceEventId())
+            .last("LIMIT 1"));
+        if (replay != null) return replay.getId();
+      }
+      throw duplicate;
+    }
     return record.getId();
   }
 
