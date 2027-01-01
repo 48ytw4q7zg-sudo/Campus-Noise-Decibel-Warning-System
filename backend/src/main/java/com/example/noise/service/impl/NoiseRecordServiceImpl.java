@@ -340,8 +340,12 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
       wrapper.eq(NoiseRecord::getIsAbnormal, isAbnormal);
     }
 
-    // 排序字段白名单校验 → 默认 time_point
-    SFunction<NoiseRecord, ?> sortColumn = SORT_COLUMN_MAP.getOrDefault(sortBy, NoiseRecord::getTimePoint);
+    // 排序字段白名单校验 → null/空值/未知字段均默认 time_point。
+    String normalizedSortBy = sortBy == null ? "" : sortBy.trim();
+    SFunction<NoiseRecord, ?> sortColumn = SORT_COLUMN_MAP.getOrDefault(
+        normalizedSortBy.isEmpty() ? "time_point" : normalizedSortBy,
+        NoiseRecord::getTimePoint
+    );
     if ("ASC".equalsIgnoreCase(sortOrder)) {
       wrapper.orderByAsc(sortColumn);
     } else {
@@ -406,8 +410,12 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
       wrapper.eq(NoiseRecord::getIsAbnormal, isAbnormal);
     }
 
-    // 排序字段白名单校验 → 默认 time_point
-    SFunction<NoiseRecord, ?> sortColumn = SORT_COLUMN_MAP.getOrDefault(sortBy, NoiseRecord::getTimePoint);
+    // 排序字段白名单校验 → null/空值/未知字段均默认 time_point。
+    String normalizedSortBy = sortBy == null ? "" : sortBy.trim();
+    SFunction<NoiseRecord, ?> sortColumn = SORT_COLUMN_MAP.getOrDefault(
+        normalizedSortBy.isEmpty() ? "time_point" : normalizedSortBy,
+        NoiseRecord::getTimePoint
+    );
     if ("ASC".equalsIgnoreCase(sortOrder)) {
       wrapper.orderByAsc(sortColumn);
     } else {
