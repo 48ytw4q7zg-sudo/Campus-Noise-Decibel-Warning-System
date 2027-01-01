@@ -4,6 +4,7 @@ import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -29,4 +30,8 @@ public class NoiseRecordRequest {
 
   /** 采集设备 ID（可空） */
   private String deviceId;
+
+  /** 传感器本地生成的稳定事件 ID；离线补传与重试必须复用同一个 ID */
+  @Pattern(regexp = "^[A-Za-z0-9._:-]{1,80}$", message = "eventId 只能包含字母、数字及 . _ : -，长度 1-80")
+  private String eventId;
 }
