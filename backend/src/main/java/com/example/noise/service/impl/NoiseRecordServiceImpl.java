@@ -5,11 +5,13 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.support.SFunction;
 import com.example.noise.common.BusinessException;
 import com.example.noise.entity.AreaConfig;
+import com.example.noise.entity.CalibrationRecord;
 import com.example.noise.entity.NoiseRecord;
 import com.example.noise.entity.ThresholdRule;
 import com.example.noise.entity.dto.NoiseRecordBatchDTO;
 import com.example.noise.entity.dto.NoiseRecordRequest;
 import com.example.noise.entity.dto.NoiseLatestVO;
+import com.example.noise.mapper.CalibrationRecordMapper;
 import com.example.noise.mapper.NoiseRecordMapper;
 import com.example.noise.service.NoiseRecordService;
 import com.example.noise.service.ThresholdService;
@@ -24,6 +26,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -68,11 +71,14 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
   );
 
   private final NoiseRecordMapper noiseRecordMapper;
+  private final CalibrationRecordMapper calibrationRecordMapper;
   private final ThresholdService thresholdService;
 
   public NoiseRecordServiceImpl(NoiseRecordMapper noiseRecordMapper,
+                                CalibrationRecordMapper calibrationRecordMapper,
                                 ThresholdService thresholdService) {
     this.noiseRecordMapper = noiseRecordMapper;
+    this.calibrationRecordMapper = calibrationRecordMapper;
     this.thresholdService = thresholdService;
   }
 
@@ -85,33 +91,130 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
 
     // 校验分贝值范围
     if (req.getDecibel() == null
+        || !Double.isFinite(req.getDecibel())
         || req.getDecibel() < DECIBEL_MIN
         || req.getDecibel() > DECIBEL_MAX) {
       throw new BusinessException(2004, "分贝值不在合法范围内（20.0-120.0）");
     }
 
-    // 组装实体
+    boolean hasStableEventId = req.getEventId() != null && !req.getEventId().isBlank();
+    String sourceEventId = hasStableEventId ? req.getEventId().trim() : null;
+    // Validate the stable event key before the timestamp requirement so malformed
+    // identifiers are rejected for their own contract violation, without ambiguity.
+    if (isSensor && sourceEventId != null
+        && !sourceEventId.matches("[A-Za-z0-9._:-]{1,80}")) {
+      throw new BusinessException(2005, "eventId 格式不合法（长度 1-80，仅允许字母、数字及 . _ : -）");
+    }
+    if (isSensor && sourceEventId != null && req.getTimePoint() == null) {
+      throw new BusinessException(2005,
+          "离线补传事件必须提供采样 timePoint；不能使用上传时间选择历史校准记录");
+    }
+    if (isSensor && sourceEventId != null
+        && (req.getDeviceId() == null || req.getDeviceId().isBlank())) {
+      throw new BusinessException(2005,
+          "携带 eventId 的传感器事件必须提供稳定 deviceId，不能使用共享 fallback 身份去重");
+    }
+    // The schema stores DATETIME at second precision. Normalize before every
+    // idempotency comparison, calibration lookup and insert to make replays stable.
+    LocalDateTime sampleTime = (req.getTimePoint() != null ? req.getTimePoint() : LocalDateTime.now())
+        .withNano(0);
+    BigDecimal rawDecibel = BigDecimal.valueOf(req.getDecibel()).setScale(1, RoundingMode.HALF_UP);
+
+    // 双通道 deviceId 处理。Header 会在 Controller DTO 校验之后覆盖 body 字段，
+    // 因此在服务层再次验证，避免超长/非法 X-Device-Id 绕过 @Valid。
+    String deviceId;
+    if (isSensor) {
+      deviceId = req.getDeviceId() != null && !req.getDeviceId().isBlank()
+          ? req.getDeviceId().trim() : SENSOR_DEFAULT_DEVICE_ID;
+      if (!deviceId.matches("[A-Za-z0-9._:-]{1,50}")) {
+        throw new BusinessException(2005, "deviceId 格式不合法（长度 1-50，仅允许字母、数字及 . _ : -）");
+      }
+      if (sourceEventId != null) {
+        NoiseRecord existing = noiseRecordMapper.selectOne(new LambdaQueryWrapper<NoiseRecord>()
+            .eq(NoiseRecord::getDeviceId, deviceId)
+            .eq(NoiseRecord::getSourceEventId, sourceEventId)
+            .last("LIMIT 1"));
+        if (existing != null) {
+          assertSameSensorEventPayload(existing, req.getLocation(), rawDecibel,
+              sampleTime, req.getTimePoint() != null);
+          return existing.getId();
+        }
+      }
+    } else {
+      deviceId = MANUAL_DEVICE_PREFIX + System.currentTimeMillis();
+    }
+    BigDecimal offset = BigDecimal.ZERO.setScale(2);
+    Long calibrationId = null;
+    if (isSensor) {
+      // Offline samples are calibrated against the latest calibration that existed
+      // at sample time, not a newer calibration created before the backlog was uploaded.
+      CalibrationRecord calibration = calibrationRecordMapper.selectOne(
+          new LambdaQueryWrapper<CalibrationRecord>()
+              .eq(CalibrationRecord::getDeviceId, deviceId)
+              .eq(CalibrationRecord::getLocation, req.getLocation())
+              .le(CalibrationRecord::getCalibrationTime, sampleTime)
+              .orderByDesc(CalibrationRecord::getCalibrationTime)
+              // DATETIME has second precision; use the auto-increment id as a stable tie-breaker.
+              .orderByDesc(CalibrationRecord::getId)
+              .last("LIMIT 1"));
+      if (calibration != null) {
+        offset = calibration.getOffsetDb() == null ? BigDecimal.ZERO : calibration.getOffsetDb();
+        calibrationId = calibration.getId();
+      }
+    }
+    BigDecimal calibratedDecibel = rawDecibel.add(offset).setScale(1, RoundingMode.HALF_UP);
+    if (calibratedDecibel.compareTo(BigDecimal.valueOf(DECIBEL_MIN)) < 0
+        || calibratedDecibel.compareTo(BigDecimal.valueOf(DECIBEL_MAX)) > 0) {
+      throw new BusinessException(2004, "校准后的分贝值超出合法范围（20.0-120.0）");
+    }
+
+    // 组装实体：保留原始读数、校准记录和偏移，审计时可还原实际计算值。
     NoiseRecord record = new NoiseRecord();
     record.setLocation(req.getLocation());
-    record.setDecibel(BigDecimal.valueOf(req.getDecibel()));
-    record.setTimePoint(req.getTimePoint() != null ? req.getTimePoint() : LocalDateTime.now());
-
-    // 双通道 deviceId 处理
-    if (isSensor) {
-      // 传感器通道：优先取请求中的 deviceId（Controller 已从 X-Device-Id Header 提取），无则默认 SENSOR
-      record.setDeviceId(req.getDeviceId() != null && !req.getDeviceId().isEmpty()
-          ? req.getDeviceId() : SENSOR_DEFAULT_DEVICE_ID);
-    } else {
-      // 管理员通道：自动填充 MANUAL_ + 时间戳
-      record.setDeviceId(MANUAL_DEVICE_PREFIX + System.currentTimeMillis());
-    }
+    record.setRawDecibel(rawDecibel);
+    record.setCalibrationId(calibrationId);
+    record.setCalibrationOffsetDb(offset);
+    record.setDecibel(calibratedDecibel);
+    record.setTimePoint(sampleTime);
+    record.setDeviceId(deviceId);
+    record.setSourceEventId(sourceEventId);
 
     // 默认值：未判断异常状态，使用基于规则的模型
     record.setIsAbnormal(null);
     record.setJudgedByModel(DEFAULT_JUDGED_BY_MODEL);
 
-    noiseRecordMapper.insert(record);
+    try {
+      noiseRecordMapper.insert(record);
+    } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+      if (isSensor && record.getSourceEventId() != null) {
+        NoiseRecord replay = noiseRecordMapper.selectOne(new LambdaQueryWrapper<NoiseRecord>()
+            .eq(NoiseRecord::getDeviceId, deviceId)
+            .eq(NoiseRecord::getSourceEventId, record.getSourceEventId())
+            .last("LIMIT 1"));
+        if (replay != null) {
+          assertSameSensorEventPayload(replay, record.getLocation(), record.getRawDecibel(),
+              sampleTime, req.getTimePoint() != null);
+          return replay.getId();
+        }
+      }
+      throw duplicate;
+    }
     return record.getId();
+  }
+
+  private void assertSameSensorEventPayload(NoiseRecord existing, String location,
+                                             BigDecimal rawDecibel, LocalDateTime requestedTimePoint,
+                                             boolean compareTimePoint) {
+    BigDecimal existingRaw = existing.getRawDecibel() != null
+        ? existing.getRawDecibel() : existing.getDecibel();
+    boolean samePayload = Objects.equals(existing.getLocation(), location)
+        && existingRaw != null && existingRaw.compareTo(rawDecibel) == 0;
+    if (compareTimePoint) {
+      samePayload = samePayload && Objects.equals(existing.getTimePoint(), requestedTimePoint);
+    }
+    if (!samePayload) {
+      throw new BusinessException(2005, "同一 eventId 已存在，但本次采样内容不一致；请为新采样生成新的 eventId");
+    }
   }
 
   @Override
@@ -210,16 +313,22 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
     return "夜间静校";
   }
 
+  private void validatePage(IPage<?> page) {
+    if (page == null || page.getCurrent() < 1) {
+      throw new BusinessException(400, "pageNum 必须是大于等于 1 的整数");
+    }
+    if (page.getSize() < 1 || page.getSize() > PAGE_SIZE_MAX) {
+      throw new BusinessException(400, "pageSize 必须在 1-" + PAGE_SIZE_MAX + " 之间");
+    }
+  }
+
   @Override
   public IPage<NoiseRecord> queryPage(IPage<NoiseRecord> page, String location,
                                        String dateFrom, String dateTo,
                                        Double minDb, Double maxDb,
                                        Integer isAbnormal, String sortBy,
                                        String sortOrder) {
-    // 校验 pageSize 上限
-    if (page.getSize() > PAGE_SIZE_MAX) {
-      throw new BusinessException(400, "pageSize 不能超过 " + PAGE_SIZE_MAX);
-    }
+    validatePage(page);
     LambdaQueryWrapper<NoiseRecord> wrapper = new LambdaQueryWrapper<>();
 
     // 功能区筛选
@@ -248,8 +357,12 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
       wrapper.eq(NoiseRecord::getIsAbnormal, isAbnormal);
     }
 
-    // 排序字段白名单校验 → 默认 time_point
-    SFunction<NoiseRecord, ?> sortColumn = SORT_COLUMN_MAP.getOrDefault(sortBy, NoiseRecord::getTimePoint);
+    // 排序字段白名单校验 → null/空值/未知字段均默认 time_point。
+    String normalizedSortBy = sortBy == null ? "" : sortBy.trim();
+    SFunction<NoiseRecord, ?> sortColumn = SORT_COLUMN_MAP.getOrDefault(
+        normalizedSortBy.isEmpty() ? "time_point" : normalizedSortBy,
+        NoiseRecord::getTimePoint
+    );
     if ("ASC".equalsIgnoreCase(sortOrder)) {
       wrapper.orderByAsc(sortColumn);
     } else {
@@ -275,10 +388,7 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
                                             Double minDb, Double maxDb,
                                             Integer isAbnormal, String sortBy,
                                             String sortOrder) {
-    // 校验 pageSize 上限
-    if (page.getSize() > PAGE_SIZE_MAX) {
-      throw new BusinessException(400, "pageSize 不能超过 " + PAGE_SIZE_MAX);
-    }
+    validatePage(page);
     LambdaQueryWrapper<NoiseRecord> wrapper = new LambdaQueryWrapper<>();
 
     // 关键字：deviceId 模糊匹配
@@ -317,8 +427,12 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
       wrapper.eq(NoiseRecord::getIsAbnormal, isAbnormal);
     }
 
-    // 排序字段白名单校验 → 默认 time_point
-    SFunction<NoiseRecord, ?> sortColumn = SORT_COLUMN_MAP.getOrDefault(sortBy, NoiseRecord::getTimePoint);
+    // 排序字段白名单校验 → null/空值/未知字段均默认 time_point。
+    String normalizedSortBy = sortBy == null ? "" : sortBy.trim();
+    SFunction<NoiseRecord, ?> sortColumn = SORT_COLUMN_MAP.getOrDefault(
+        normalizedSortBy.isEmpty() ? "time_point" : normalizedSortBy,
+        NoiseRecord::getTimePoint
+    );
     if ("ASC".equalsIgnoreCase(sortOrder)) {
       wrapper.orderByAsc(sortColumn);
     } else {

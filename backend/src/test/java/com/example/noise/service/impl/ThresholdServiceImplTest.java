@@ -378,4 +378,94 @@ class ThresholdServiceImplTest {
     verify(noiseRecordMapper, never()).updateById(any(NoiseRecord.class));
     verify(alertLogService, never()).createAlert(anyLong(), anyString(), any(), anyInt(), anyString());
   }
+
+  @Test
+  void checkRecordKeepsAlarmUntilBelowReleaseThreshold() {
+    NoiseRecord current = buildRecord(2L, "图书馆", 49, null);
+    NoiseRecord previous = buildRecord(1L, "图书馆", 61, 1);
+    AreaConfig area = new AreaConfig();
+    area.setAreaName("图书馆");
+    area.setHysteresisDb(new BigDecimal("2.0"));
+    when(noiseRecordMapper.selectById(2L)).thenReturn(current);
+    when(thresholdRuleMapper.selectOne(any())).thenReturn(buildRule(1L, "图书馆", "上课", 50));
+    when(noiseRecordMapper.selectLatestJudgedBefore(eq("图书馆"), any(), any())).thenReturn(previous);
+    when(areaConfigMapper.selectOne(any())).thenReturn(area);
+    when(noiseRecordMapper.updateById(any(NoiseRecord.class))).thenReturn(1);
+
+    Map<String, Object> result = thresholdService.checkRecord(2L);
+    assertThat(result).containsEntry("isAbnormal", 1);
+    verify(alertLogService).createAlert(2L, "图书馆", BigDecimal.valueOf(49), 50, "超阈值");
+  }
+
+  @Test
+  void checkRecordUsesActivationThresholdAfterPreviouslyNormalReading() {
+    NoiseRecord current = buildRecord(2L, "图书馆", 49, null);
+    NoiseRecord previous = buildRecord(1L, "图书馆", 49, 0);
+    when(noiseRecordMapper.selectById(2L)).thenReturn(current);
+    when(thresholdRuleMapper.selectOne(any())).thenReturn(buildRule(1L, "图书馆", "上课", 50));
+    when(noiseRecordMapper.selectLatestJudgedBefore(
+        eq("图书馆"), any(LocalDateTime.class), any(Long.class))).thenReturn(previous);
+    when(noiseRecordMapper.updateById(any(NoiseRecord.class))).thenReturn(1);
+
+    Map<String, Object> result = thresholdService.checkRecord(2L);
+    assertThat(result).containsEntry("isAbnormal", 0);
+    verify(alertLogService, org.mockito.Mockito.never())
+        .createAlert(anyLong(), anyString(), any(), anyInt(), anyString());
+  }
+
+
+  @Test
+  void checkRecordUsesSampleTimeSegmentWhenOfflineReadingIsUploadedLater() {
+    NoiseRecord current = buildRecord(22L, "图书馆", 60, null);
+    current.setTimePoint(LocalDateTime.of(2026, 6, 10, 23, 15));
+    when(noiseRecordMapper.selectById(22L)).thenReturn(current);
+    when(thresholdRuleMapper.selectOne(any()))
+        .thenReturn(buildRule(7L, "图书馆", "夜间静校", 55));
+    when(noiseRecordMapper.selectLatestJudgedBefore(eq("图书馆"), eq(current.getTimePoint()), eq(current.getId())))
+        .thenReturn(null);
+    when(areaConfigMapper.selectOne(any())).thenReturn(null);
+    when(noiseRecordMapper.updateById(any(NoiseRecord.class))).thenReturn(1);
+
+    Map<String, Object> result = thresholdService.checkRecord(22L);
+
+    assertThat(ThresholdServiceImpl.getTimeSegment(current.getTimePoint().toLocalTime()))
+        .isEqualTo("夜间静校");
+    verify(thresholdRuleMapper).selectOne(any());
+    assertThat(result).containsEntry("thresholdValue", 55).containsEntry("isAbnormal", 1);
+    verify(alertLogService).createAlert(22L, "图书馆", BigDecimal.valueOf(60), 55, "超阈值");
+  }
+
+
+
+  @Test
+  void checkRecordKeepsAlarmAtExactReleaseBoundary() {
+    NoiseRecord current = buildRecord(3L, "图书馆", 48, null);
+    NoiseRecord previous = buildRecord(2L, "图书馆", 61, 1);
+    AreaConfig area = new AreaConfig();
+    area.setAreaName("图书馆");
+    area.setHysteresisDb(new BigDecimal("2.0"));
+    when(noiseRecordMapper.selectById(3L)).thenReturn(current);
+    when(thresholdRuleMapper.selectOne(any())).thenReturn(buildRule(1L, "图书馆", "上课", 50));
+    when(noiseRecordMapper.selectLatestJudgedBefore(eq("图书馆"), any(), eq(3L)))
+        .thenReturn(previous);
+    when(areaConfigMapper.selectOne(any())).thenReturn(area);
+    when(noiseRecordMapper.updateById(any(NoiseRecord.class))).thenReturn(1);
+
+    Map<String, Object> result = thresholdService.checkRecord(3L);
+
+    assertThat(result).containsEntry("isAbnormal", 1);
+    verify(alertLogService).createAlert(3L, "图书馆", BigDecimal.valueOf(48), 50, "超阈值");
+  }
+
+  @Test
+  void sameTimestampPreviousStateQueryUsesOnlyLowerRecordIds() throws Exception {
+    var method = NoiseRecordMapper.class.getMethod(
+        "selectLatestJudgedBefore", String.class, LocalDateTime.class, Long.class);
+    var select = method.getAnnotation(org.apache.ibatis.annotations.Select.class);
+    assertThat(String.join(" ", select.value()).toLowerCase())
+        .contains("time_point < #{beforetime}")
+        .contains("time_point = #{beforetime} and id < #{beforeid}");
+  }
+
+
 }

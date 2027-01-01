@@ -40,6 +40,10 @@ public class AreaConfig {
   @TableField("status")
   private Integer status;
 
+  /** 阈值滞回宽度 dB(A)：异常状态需低于 threshold-hysteresis 才解除 */
+  @TableField("hysteresis_db")
+  private BigDecimal hysteresisDb;
+
   /** 滑动窗口大小（P1-1 统计自适应阈值） */
   @TableField("window_size")
   private Integer windowSize;

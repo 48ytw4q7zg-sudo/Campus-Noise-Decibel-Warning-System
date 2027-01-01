@@ -2,6 +2,7 @@ package com.example.noise.service;
 
 import com.example.noise.entity.AreaConfig;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 /**
@@ -28,4 +29,9 @@ public interface AreaConfigService {
    */
   void updateConfig(Long id, Integer noiseSensitivity, Integer defaultThreshold,
                     String description, Integer status, Integer version);
+
+  default void updateConfig(Long id, Integer noiseSensitivity, Integer defaultThreshold,
+                            BigDecimal hysteresisDb, String description, Integer status, Integer version) {
+    updateConfig(id, noiseSensitivity, defaultThreshold, description, status, version);
+  }
 }

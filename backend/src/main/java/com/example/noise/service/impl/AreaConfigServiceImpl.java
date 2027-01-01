@@ -1,6 +1,7 @@
 package com.example.noise.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import java.math.BigDecimal;
 import com.example.noise.common.BusinessException;
 import com.example.noise.entity.AreaConfig;
 import com.example.noise.mapper.AreaConfigMapper;
@@ -30,6 +31,12 @@ public class AreaConfigServiceImpl implements AreaConfigService {
   @Override
   public void updateConfig(Long id, Integer noiseSensitivity, Integer defaultThreshold,
                            String description, Integer status, Integer version) {
+    updateConfig(id, noiseSensitivity, defaultThreshold, null, description, status, version);
+  }
+
+  @Override
+  public void updateConfig(Long id, Integer noiseSensitivity, Integer defaultThreshold,
+                           BigDecimal hysteresisDb, String description, Integer status, Integer version) {
     AreaConfig area = areaConfigMapper.selectById(id);
     if (area == null) {
       throw new BusinessException(6001, "功能区配置不存在");
@@ -52,6 +59,14 @@ public class AreaConfigServiceImpl implements AreaConfigService {
     }
     if (status != null) {
       area.setStatus(status);
+    }
+    if (hysteresisDb != null) {
+      if (hysteresisDb.compareTo(BigDecimal.ZERO) < 0
+          || hysteresisDb.compareTo(BigDecimal.TEN) > 0
+          || hysteresisDb.scale() > 1) {
+        throw new BusinessException(6003, "阈值滞回宽度必须在 0.0-10.0 dB(A) 之间且最多一位小数");
+      }
+      area.setHysteresisDb(hysteresisDb);
     }
     area.setVersion(area.getVersion() + 1);
 

@@ -69,7 +69,16 @@ public class ThresholdServiceImpl implements ThresholdService {
 
   @Override
   public ThresholdRule getCurrentThreshold(String location) {
-    String timeSegment = getCurrentTimeSegment();
+    return getThresholdForTime(location, LocalDateTime.now());
+  }
+
+  /**
+   * Resolve the rule using the sample timestamp, not upload/judgement wall-clock time.
+   * Offline sensor backlogs must retain the threshold period in which they were measured.
+   */
+  private ThresholdRule getThresholdForTime(String location, LocalDateTime sampleTime) {
+    String timeSegment = getTimeSegment(sampleTime == null ? LocalDateTime.now().toLocalTime()
+        : sampleTime.toLocalTime());
 
     // 1. 查 threshold_rule 表（只查 status=1 的启用规则）
     LambdaQueryWrapper<ThresholdRule> ruleWrapper = new LambdaQueryWrapper<>();
@@ -117,11 +126,11 @@ public class ThresholdServiceImpl implements ThresholdService {
     }
 
     // 3. 查当前功能区对应时段的阈值
-    ThresholdRule rule = getCurrentThreshold(record.getLocation());
+    ThresholdRule rule = getThresholdForTime(record.getLocation(), record.getTimePoint());
     int thresholdValue = rule.getThresholdValue();
 
-    // 4. 比较：分贝值 > 阈值则标记异常
-    boolean isAbnormal = record.getDecibel().compareTo(BigDecimal.valueOf(thresholdValue)) > 0;
+    // 4. 应用滞回：已异常记录只有降到 threshold-hysteresis 才解除。
+    boolean isAbnormal = classifyWithHysteresis(record, thresholdValue);
     record.setIsAbnormal(isAbnormal ? 1 : 0);
     record.setJudgedByModel("RULE_BASED");
     noiseRecordMapper.updateById(record);
@@ -148,6 +157,26 @@ public class ThresholdServiceImpl implements ThresholdService {
     result.put("judgedByModel", record.getJudgedByModel());
     result.put("alertCreated", alertCreated);
     return result;
+  }
+
+  private boolean classifyWithHysteresis(NoiseRecord record, int thresholdValue) {
+    NoiseRecord previous = noiseRecordMapper.selectLatestJudgedBefore(
+        record.getLocation(), record.getTimePoint() == null ? LocalDateTime.now() : record.getTimePoint(),
+        record.getId());
+    boolean previousAbnormal = previous != null && Integer.valueOf(1).equals(previous.getIsAbnormal());
+    BigDecimal hysteresis = BigDecimal.valueOf(2.0);
+    AreaConfig area = areaConfigMapper.selectOne(new LambdaQueryWrapper<AreaConfig>()
+        .eq(AreaConfig::getAreaName, record.getLocation()));
+    if (area != null && area.getHysteresisDb() != null
+        && area.getHysteresisDb().compareTo(BigDecimal.ZERO) >= 0
+        && area.getHysteresisDb().compareTo(BigDecimal.valueOf(10)) <= 0) {
+      hysteresis = area.getHysteresisDb();
+    }
+    BigDecimal activation = BigDecimal.valueOf(thresholdValue);
+    BigDecimal effective = previousAbnormal ? activation.subtract(hysteresis) : activation;
+    return previousAbnormal
+        ? record.getDecibel().compareTo(effective) >= 0
+        : record.getDecibel().compareTo(effective) > 0;
   }
 
   // ==================== P1-4 阈值规则 CRUD ====================
@@ -686,8 +715,8 @@ public class ThresholdServiceImpl implements ThresholdService {
       }
     }
 
-    // 3. 比较分贝值与阈值（Java 本地计算）
-    boolean isAbnormal = record.getDecibel().compareTo(BigDecimal.valueOf(thresholdValue)) > 0;
+    // 3. 先按本地滞回规则判断，阻止临界值抖动。
+    boolean isAbnormal = classifyWithHysteresis(record, thresholdValue);
 
     // ccswitch-first: 尝试由 ccswitch 批量计算对当前记录做判断，优先使用其结果
     try {
@@ -728,6 +757,8 @@ public class ThresholdServiceImpl implements ThresholdService {
       log.info("ccswitch 批量阈值计算不可用，回退 Java 本地判断（recordId={}）: {}", record.getId(), e.getMessage());
     }
 
+    // 即使外部模型回传结果，也应用同一解除阈值，防止临界值附近反复告警。
+    isAbnormal = classifyWithHysteresis(record, thresholdValue);
     record.setIsAbnormal(isAbnormal ? 1 : 0);
     record.setJudgedByModel(judgedByModel);
     noiseRecordMapper.updateById(record);
@@ -876,7 +907,10 @@ public class ThresholdServiceImpl implements ThresholdService {
    *   22:00–7:30 → 夜间静校
    */
   private String getCurrentTimeSegment() {
-    LocalTime now = LocalTime.now();
+    return getTimeSegment(LocalTime.now());
+  }
+
+  static String getTimeSegment(LocalTime time) {
     LocalTime t0730 = LocalTime.of(7, 30);
     LocalTime t0800 = LocalTime.of(8, 0);
     LocalTime t1200 = LocalTime.of(12, 0);
@@ -884,19 +918,19 @@ public class ThresholdServiceImpl implements ThresholdService {
     LocalTime t1800 = LocalTime.of(18, 0);
     LocalTime t2200 = LocalTime.of(22, 0);
 
-    if (!now.isBefore(t0730) && now.isBefore(t0800)) {
+    if (!time.isBefore(t0730) && time.isBefore(t0800)) {
       return "早读";
     }
-    if (!now.isBefore(t0800) && now.isBefore(t1200)) {
+    if (!time.isBefore(t0800) && time.isBefore(t1200)) {
       return "上课";
     }
-    if (!now.isBefore(t1200) && now.isBefore(t1400)) {
+    if (!time.isBefore(t1200) && time.isBefore(t1400)) {
       return "午休";
     }
-    if (!now.isBefore(t1400) && now.isBefore(t1800)) {
+    if (!time.isBefore(t1400) && time.isBefore(t1800)) {
       return "上课";
     }
-    if (!now.isBefore(t1800) && now.isBefore(t2200)) {
+    if (!time.isBefore(t1800) && time.isBefore(t2200)) {
       return "活动/晚自修";
     }
     // 22:00–7:30
