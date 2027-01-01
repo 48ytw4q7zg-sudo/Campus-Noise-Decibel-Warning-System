@@ -374,4 +374,45 @@ class NoiseRecordServiceImplTest {
     record.setIsAbnormal(0);
     return record;
   }
+
+  @Test
+  @DisplayName("event-backed offline uploads require the original sample timestamp")
+  void offlineEventCannotFallbackToUploadTime() {
+    NoiseRecordRequest request = new NoiseRecordRequest();
+    request.setLocation("图书馆");
+    request.setDecibel(60.0);
+    request.setDeviceId("sensor-01");
+    request.setEventId("offline-event-without-time");
+
+    assertThatThrownBy(() -> noiseRecordService.createRecord(request, true))
+        .isInstanceOf(com.example.noise.common.BusinessException.class)
+        .hasMessageContaining("必须提供采样 timePoint");
+    org.mockito.Mockito.verifyNoInteractions(noiseRecordMapper, calibrationRecordMapper);
+  }
+
+  @Test
+  @DisplayName("empty optional device ID uses SENSOR fallback and replay compares database-second precision")
+  void blankDeviceIdUsesFallbackAndNanosecondReplayMatchesStoredDatetime() {
+    LocalDateTime storedTime = LocalDateTime.of(2026, 12, 20, 10, 30, 15);
+    NoiseRecord existing = record(808L, "图书馆");
+    existing.setDeviceId("SENSOR");
+    existing.setSourceEventId("stable-second-precision-event");
+    existing.setRawDecibel(new java.math.BigDecimal("62.0"));
+    existing.setTimePoint(storedTime);
+
+    when(noiseRecordMapper.selectOne(any())).thenReturn(existing);
+
+    NoiseRecordRequest request = new NoiseRecordRequest();
+    request.setLocation("图书馆");
+    request.setDecibel(62.0);
+    request.setDeviceId("");
+    request.setEventId("stable-second-precision-event");
+    request.setTimePoint(storedTime.withNano(987_654_321));
+
+    assertThat(noiseRecordService.createRecord(request, true)).isEqualTo(808L);
+    org.mockito.Mockito.verify(noiseRecordMapper, org.mockito.Mockito.never()).insert(any(NoiseRecord.class));
+    org.mockito.Mockito.verifyNoInteractions(calibrationRecordMapper);
+  }
+
+
 }
