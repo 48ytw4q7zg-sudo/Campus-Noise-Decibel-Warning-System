@@ -109,6 +109,11 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
       throw new BusinessException(2005,
           "离线补传事件必须提供采样 timePoint；不能使用上传时间选择历史校准记录");
     }
+    if (isSensor && sourceEventId != null
+        && (req.getDeviceId() == null || req.getDeviceId().isBlank())) {
+      throw new BusinessException(2005,
+          "携带 eventId 的传感器事件必须提供稳定 deviceId，不能使用共享 fallback 身份去重");
+    }
     // The schema stores DATETIME at second precision. Normalize before every
     // idempotency comparison, calibration lookup and insert to make replays stable.
     LocalDateTime sampleTime = (req.getTimePoint() != null ? req.getTimePoint() : LocalDateTime.now())
