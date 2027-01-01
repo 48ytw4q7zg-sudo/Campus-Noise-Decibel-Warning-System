@@ -118,6 +118,7 @@ class NoiseRecordServiceImplTest {
     calibration.setDeviceId("sensor-01");
     calibration.setLocation("图书馆");
     calibration.setOffsetDb(new java.math.BigDecimal("1.50"));
+    calibration.setCalibrationTime(LocalDateTime.of(2026, 12, 20, 10, 0));
     when(noiseRecordMapper.selectOne(any())).thenReturn(null);
     when(calibrationRecordMapper.selectOne(any())).thenReturn(calibration);
     when(noiseRecordMapper.insert(any(NoiseRecord.class))).thenAnswer(invocation -> {
@@ -130,6 +131,7 @@ class NoiseRecordServiceImplTest {
     request.setDecibel(66.0);
     request.setDeviceId("sensor-01");
     request.setEventId("evt-2027-0001");
+    request.setTimePoint(LocalDateTime.of(2026, 12, 29, 10, 0));
     Long id = noiseRecordService.createRecord(request, true);
 
     assertThat(id).isEqualTo(99L);
@@ -156,6 +158,7 @@ class NoiseRecordServiceImplTest {
     request.setDecibel(60.0);
     request.setDeviceId("sensor-01");
     request.setEventId("evt-stable-7");
+    request.setTimePoint(existing.getTimePoint());
 
     assertThat(noiseRecordService.createRecord(request, true)).isEqualTo(123L);
     org.mockito.Mockito.verify(noiseRecordMapper, org.mockito.Mockito.never()).insert(any(NoiseRecord.class));
@@ -178,6 +181,7 @@ class NoiseRecordServiceImplTest {
     request.setDecibel(55.0);
     request.setDeviceId("sensor-01");
     request.setEventId("evt-race-1");
+    request.setTimePoint(existing.getTimePoint());
 
     assertThat(noiseRecordService.createRecord(request, true)).isEqualTo(124L);
     org.mockito.Mockito.verify(noiseRecordMapper, org.mockito.Mockito.times(2)).selectOne(any());
@@ -197,6 +201,7 @@ class NoiseRecordServiceImplTest {
     request.setDecibel(55.0);
     request.setDeviceId("sensor-01");
     request.setEventId("evt-stable-7");
+    request.setTimePoint(existing.getTimePoint());
 
     assertThatThrownBy(() -> noiseRecordService.createRecord(request, true))
         .isInstanceOf(com.example.noise.common.BusinessException.class)
