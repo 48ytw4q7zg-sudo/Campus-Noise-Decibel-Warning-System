@@ -13,6 +13,12 @@
 
 ---
 
+### 传感器校准与离线补传迁移
+
+部署本版后，既有数据库需要**先**执行一次 `sql/02-sensor-quality-migration.sql`，再部署后端；全新数据库使用已更新的 `sql/01-init.sql` 即可。迁移会增加校准审计表、噪声事件唯一键和区域滞回宽度，不会删除现有噪声记录。
+
+传感器端应在本地持久化每条采样的 `eventId`，网络恢复时原样重试；不要在每次重试时重新生成 ID。未携带 `eventId` 的旧设备仍可上报，但服务端无法对它们承诺离线补传幂等。校准偏移按设备和功能区分别记录，校准不会回写历史样本。
+
 ## 项目概述
 
 校园噪音分贝预警员系统面向**普通用户**和**管理员**两类角色，覆盖**图书馆、食堂、操场、宿舍**四大核心功能区，通过 `传感器数据采集 → 动态阈值计算 → 异常检测 → 告警推送` 的完整业务闭环，实现校园噪声的精准识别与实时预警。
@@ -374,6 +380,8 @@ CampusNoiseDecibelWarningSystem/
 
 ### 噪声数据 `/api/noise`
 - `POST /api/noise/records` — 传感器/管理员双通道录入
+- 传感器离线补传请在请求体中携带稳定 `eventId`（同一事件每次重试必须复用），并通过 `X-Device-Id` 标识设备；数据库以 `(device_id, source_event_id)` 唯一约束去重。
+- `POST /api/noise/calibrations` — 管理员登记校准（`deviceId`、`location`、标准声级 `referenceDb`、设备实测 `measuredDb`、`note`）；后续新数据使用该设备/区域最近一次校准偏移，同时保留原始读数和校准记录 ID。
 - `POST /api/noise/records/batch` — 批量导入（上限 5000）
 - `GET /api/noise/records/latest` — 各功能区最新数据（仪表盘用）
 - `GET /api/noise/records` — 分页列表（多条件筛选）
@@ -383,6 +391,7 @@ CampusNoiseDecibelWarningSystem/
 
 ### 阈值判断 `/api/thresholds`
 - `GET /api/thresholds/current?location=XX` — 业务规则阈值（三级兜底）
+- 区域配置 `PUT /api/areas/{id}` 可设置 `hysteresisDb`（0.0–10.0 dB(A)，默认 2.0）；持续异常仅在读数降至 `threshold-hysteresisDb` 以下后解除。
 - `POST /api/thresholds/check/{id}` — 手动触发判断（幂等）
 - `GET /api/thresholds/adaptive/current?location=XX` — 统计自适应阈值
 - `PUT /api/thresholds/adaptive/config` — 自适应参数配置（DTO + @Valid）
