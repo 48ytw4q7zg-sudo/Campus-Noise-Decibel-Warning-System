@@ -120,8 +120,8 @@ public class ThresholdServiceImpl implements ThresholdService {
     ThresholdRule rule = getCurrentThreshold(record.getLocation());
     int thresholdValue = rule.getThresholdValue();
 
-    // 4. 比较：分贝值 > 阈值则标记异常
-    boolean isAbnormal = record.getDecibel().compareTo(BigDecimal.valueOf(thresholdValue)) > 0;
+    // 4. 应用滞回：已异常记录只有降到 threshold-hysteresis 才解除。
+    boolean isAbnormal = classifyWithHysteresis(record, thresholdValue);
     record.setIsAbnormal(isAbnormal ? 1 : 0);
     record.setJudgedByModel("RULE_BASED");
     noiseRecordMapper.updateById(record);
@@ -148,6 +148,23 @@ public class ThresholdServiceImpl implements ThresholdService {
     result.put("judgedByModel", record.getJudgedByModel());
     result.put("alertCreated", alertCreated);
     return result;
+  }
+
+  private boolean classifyWithHysteresis(NoiseRecord record, int thresholdValue) {
+    NoiseRecord previous = noiseRecordMapper.selectLatestJudgedBefore(
+        record.getLocation(), record.getTimePoint() == null ? LocalDateTime.now() : record.getTimePoint());
+    boolean previousAbnormal = previous != null && Integer.valueOf(1).equals(previous.getIsAbnormal());
+    BigDecimal hysteresis = BigDecimal.valueOf(2.0);
+    AreaConfig area = areaConfigMapper.selectOne(new LambdaQueryWrapper<AreaConfig>()
+        .eq(AreaConfig::getAreaName, record.getLocation()));
+    if (area != null && area.getHysteresisDb() != null
+        && area.getHysteresisDb().compareTo(BigDecimal.ZERO) >= 0
+        && area.getHysteresisDb().compareTo(BigDecimal.valueOf(10)) <= 0) {
+      hysteresis = area.getHysteresisDb();
+    }
+    BigDecimal activation = BigDecimal.valueOf(thresholdValue);
+    BigDecimal effective = previousAbnormal ? activation.subtract(hysteresis) : activation;
+    return record.getDecibel().compareTo(effective) > 0;
   }
 
   // ==================== P1-4 阈值规则 CRUD ====================
@@ -686,8 +703,8 @@ public class ThresholdServiceImpl implements ThresholdService {
       }
     }
 
-    // 3. 比较分贝值与阈值（Java 本地计算）
-    boolean isAbnormal = record.getDecibel().compareTo(BigDecimal.valueOf(thresholdValue)) > 0;
+    // 3. 先按本地滞回规则判断，阻止临界值抖动。
+    boolean isAbnormal = classifyWithHysteresis(record, thresholdValue);
 
     // ccswitch-first: 尝试由 ccswitch 批量计算对当前记录做判断，优先使用其结果
     try {
@@ -728,6 +745,8 @@ public class ThresholdServiceImpl implements ThresholdService {
       log.info("ccswitch 批量阈值计算不可用，回退 Java 本地判断（recordId={}）: {}", record.getId(), e.getMessage());
     }
 
+    // 即使外部模型回传结果，也应用同一解除阈值，防止临界值附近反复告警。
+    isAbnormal = classifyWithHysteresis(record, thresholdValue);
     record.setIsAbnormal(isAbnormal ? 1 : 0);
     record.setJudgedByModel(judgedByModel);
     noiseRecordMapper.updateById(record);
