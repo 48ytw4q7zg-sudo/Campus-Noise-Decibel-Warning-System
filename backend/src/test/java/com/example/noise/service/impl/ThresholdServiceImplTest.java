@@ -418,13 +418,15 @@ class ThresholdServiceImplTest {
   void checkRecordUsesSampleTimeSegmentWhenOfflineReadingIsUploadedLater() {
     NoiseRecord current = buildRecord(22L, "图书馆", 60, null);
     current.setTimePoint(LocalDateTime.of(2026, 6, 10, 23, 15));
-    java.util.concurrent.atomic.AtomicReference<
-        com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<ThresholdRule>> captured =
+    java.util.concurrent.atomic.AtomicReference<java.util.Map<String, Object>> capturedParameters =
         new java.util.concurrent.atomic.AtomicReference<>();
 
     when(noiseRecordMapper.selectById(22L)).thenReturn(current);
     when(thresholdRuleMapper.selectOne(any())).thenAnswer(invocation -> {
-      captured.set(invocation.getArgument(0));
+      var wrapper = (com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<ThresholdRule>)
+          invocation.getArgument(0);
+      // MyBatis-Plus may clear the wrapper after mapper invocation; snapshot the parameters now.
+      capturedParameters.set(new java.util.HashMap<>(wrapper.getParamNameValuePairs()));
       return buildRule(7L, "图书馆", "夜间静校", 55);
     });
     when(noiseRecordMapper.selectLatestJudgedBefore(eq("图书馆"), eq(current.getTimePoint()), eq(current.getId())))
@@ -434,7 +436,7 @@ class ThresholdServiceImplTest {
 
     Map<String, Object> result = thresholdService.checkRecord(22L);
 
-    assertThat(captured.get().getParamNameValuePairs().values()).contains("夜间静校");
+    assertThat(capturedParameters.get().values()).contains("夜间静校");
     assertThat(result).containsEntry("thresholdValue", 55).containsEntry("isAbnormal", 1);
     verify(alertLogService).createAlert(22L, "图书馆", BigDecimal.valueOf(60), 55, "超阈值");
   }
