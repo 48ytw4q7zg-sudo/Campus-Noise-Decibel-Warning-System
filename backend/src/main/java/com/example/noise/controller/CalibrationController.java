@@ -5,14 +5,18 @@ import com.example.noise.common.Result;
 import com.example.noise.entity.CalibrationRecord;
 import com.example.noise.entity.dto.CalibrationRecordRequest;
 import com.example.noise.mapper.CalibrationRecordMapper;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -24,6 +28,26 @@ public class CalibrationController {
 
   public CalibrationController(CalibrationRecordMapper calibrationRecordMapper) {
     this.calibrationRecordMapper = calibrationRecordMapper;
+  }
+
+
+  @GetMapping("/api/noise/calibrations")
+  public Result<List<CalibrationRecord>> list(
+      @RequestParam(required = false) String deviceId,
+      @RequestParam(required = false) String location,
+      HttpServletRequest httpRequest) {
+    if (!"管理员".equals(httpRequest.getAttribute("role"))) {
+      throw new BusinessException(403, "仅管理员可查看校准历史");
+    }
+    LambdaQueryWrapper<CalibrationRecord> query = new LambdaQueryWrapper<CalibrationRecord>()
+        .orderByDesc(CalibrationRecord::getCalibrationTime)
+        .last("LIMIT 100");
+    if (deviceId != null && !deviceId.isBlank()) query.eq(CalibrationRecord::getDeviceId, deviceId.trim());
+    if (location != null && !location.isBlank()) {
+      if (!LOCATIONS.contains(location)) throw new BusinessException(400, "功能区不合法");
+      query.eq(CalibrationRecord::getLocation, location);
+    }
+    return Result.success(calibrationRecordMapper.selectList(query));
   }
 
   @PostMapping("/api/noise/calibrations")
