@@ -139,6 +139,8 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
               .eq(CalibrationRecord::getLocation, req.getLocation())
               .le(CalibrationRecord::getCalibrationTime, sampleTime)
               .orderByDesc(CalibrationRecord::getCalibrationTime)
+              // DATETIME has second precision; use the auto-increment id as a stable tie-breaker.
+              .orderByDesc(CalibrationRecord::getId)
               .last("LIMIT 1"));
       if (calibration != null) {
         offset = calibration.getOffsetDb() == null ? BigDecimal.ZERO : calibration.getOffsetDb();
