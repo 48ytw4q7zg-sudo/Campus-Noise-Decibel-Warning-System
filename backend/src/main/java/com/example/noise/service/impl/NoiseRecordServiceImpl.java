@@ -367,10 +367,7 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
                                             Double minDb, Double maxDb,
                                             Integer isAbnormal, String sortBy,
                                             String sortOrder) {
-    // 校验 pageSize 上限
-    if (page.getSize() > PAGE_SIZE_MAX) {
-      throw new BusinessException(400, "pageSize 不能超过 " + PAGE_SIZE_MAX);
-    }
+    validatePage(page);
     LambdaQueryWrapper<NoiseRecord> wrapper = new LambdaQueryWrapper<>();
 
     // 关键字：deviceId 模糊匹配
