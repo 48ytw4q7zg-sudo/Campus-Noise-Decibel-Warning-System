@@ -303,11 +303,11 @@ class NoiseRecordServiceImplTest {
         new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(1, 20),
         null, "2026-12-01", "2026-12-31", null, null, null, "time_point", "asc");
 
+    String sqlSegment = captured.get().getSqlSegment().toLowerCase();
+    assertThat(sqlSegment).contains("time_point >=", "time_point <=");
     assertThat(captured.get().getParamNameValuePairs().values()).contains(
         LocalDateTime.of(2026, 12, 1, 0, 0),
         LocalDateTime.of(2026, 12, 31, 23, 59, 59));
-    assertThat(captured.get().getSqlSegment().toLowerCase())
-        .contains("time_point >=", "time_point <=");
   }
 
   @Test
@@ -324,9 +324,9 @@ class NoiseRecordServiceImplTest {
     when(calibrationRecordMapper.selectOne(any())).thenAnswer(invocation -> {
       com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<CalibrationRecord> query =
           invocation.getArgument(0);
+      String sqlSegment = query.getSqlSegment().toLowerCase();
+      assertThat(sqlSegment).contains("calibration_time <=", "order by calibration_time desc");
       assertThat(query.getParamNameValuePairs().values()).contains(sampleTime);
-      assertThat(query.getSqlSegment().toLowerCase())
-          .contains("calibration_time <=", "order by calibration_time desc");
       return calibrationAtBoundary;
     });
     when(noiseRecordMapper.insert(any(NoiseRecord.class))).thenAnswer(invocation -> {
