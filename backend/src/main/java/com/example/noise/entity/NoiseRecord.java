@@ -36,6 +36,22 @@ public class NoiseRecord {
   @TableField("device_id")
   private String deviceId;
 
+  /** 设备离线补传事件 ID；同设备唯一，用于网络重试幂等 */
+  @TableField("source_event_id")
+  private String sourceEventId;
+
+  /** 传感器原始分贝值；decibel 为应用校准偏移后的值 */
+  @TableField("raw_decibel")
+  private BigDecimal rawDecibel;
+
+  /** 应用的校准记录 ID */
+  @TableField("calibration_id")
+  private Long calibrationId;
+
+  /** 应用的校准偏移 dB(A) */
+  @TableField("calibration_offset_db")
+  private BigDecimal calibrationOffsetDb;
+
   /** 是否异常：NULL=未判断, 0=正常, 1=异常 */
   @TableField("is_abnormal")
   private Integer isAbnormal;
