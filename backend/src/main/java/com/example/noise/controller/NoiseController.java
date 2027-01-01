@@ -58,6 +58,10 @@ public class NoiseController {
     // rejected by LoginInterceptor and ordinary users cannot downgrade to sensor mode.
     String authHeader = request.getHeader("Authorization");
     boolean isSensor = authHeader == null || authHeader.isBlank();
+    if (isSensor) {
+      String deviceHeader = request.getHeader("X-Device-Id");
+      if (deviceHeader != null && !deviceHeader.isBlank()) req.setDeviceId(deviceHeader.trim());
+    }
     if (!isSensor && !"管理员".equals(request.getAttribute("role"))) {
       throw new BusinessException(403, "仅管理员可手动录入噪声数据");
     }
