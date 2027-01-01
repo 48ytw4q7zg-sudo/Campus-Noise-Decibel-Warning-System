@@ -396,17 +396,9 @@ class NoiseRecordServiceImplTest {
   }
 
   @Test
-  @DisplayName("empty optional device ID uses SENSOR fallback and replay compares database-second precision")
-  void blankDeviceIdUsesFallbackAndNanosecondReplayMatchesStoredDatetime() {
+  @DisplayName("event-level deduplication requires a stable device ID")
+  void blankDeviceIdWithEventIdIsRejectedBeforeDatabaseLookup() {
     LocalDateTime storedTime = LocalDateTime.of(2026, 12, 20, 10, 30, 15);
-    NoiseRecord existing = record(808L, "图书馆");
-    existing.setDeviceId("SENSOR");
-    existing.setSourceEventId("stable-second-precision-event");
-    existing.setRawDecibel(new java.math.BigDecimal("62.0"));
-    existing.setTimePoint(storedTime);
-
-    when(noiseRecordMapper.selectOne(any())).thenReturn(existing);
-
     NoiseRecordRequest request = new NoiseRecordRequest();
     request.setLocation("图书馆");
     request.setDecibel(62.0);
@@ -414,9 +406,33 @@ class NoiseRecordServiceImplTest {
     request.setEventId("stable-second-precision-event");
     request.setTimePoint(storedTime.withNano(987_654_321));
 
-    assertThat(noiseRecordService.createRecord(request, true)).isEqualTo(808L);
-    org.mockito.Mockito.verify(noiseRecordMapper, org.mockito.Mockito.never()).insert(any(NoiseRecord.class));
-    org.mockito.Mockito.verifyNoInteractions(calibrationRecordMapper);
+    assertThatThrownBy(() -> noiseRecordService.createRecord(request, true))
+        .isInstanceOf(com.example.noise.common.BusinessException.class)
+        .hasMessageContaining("稳定 deviceId");
+    org.mockito.Mockito.verifyNoInteractions(noiseRecordMapper, calibrationRecordMapper);
+  }
+
+  @Test
+  @DisplayName("legacy sensor records without event IDs retain the non-idempotent SENSOR fallback")
+  void blankDeviceIdWithoutEventIdUsesLegacySensorFallback() {
+    org.mockito.ArgumentCaptor<NoiseRecord> captured =
+        org.mockito.ArgumentCaptor.forClass(NoiseRecord.class);
+    when(noiseRecordMapper.insert(any(NoiseRecord.class))).thenAnswer(invocation -> {
+      NoiseRecord inserted = invocation.getArgument(0);
+      inserted.setId(809L);
+      return 1;
+    });
+
+    NoiseRecordRequest request = new NoiseRecordRequest();
+    request.setLocation("图书馆");
+    request.setDecibel(62.0);
+    request.setDeviceId("");
+    request.setTimePoint(LocalDateTime.of(2026, 12, 20, 10, 30, 15));
+
+    assertThat(noiseRecordService.createRecord(request, true)).isEqualTo(809L);
+    org.mockito.Mockito.verify(noiseRecordMapper).insert(captured.capture());
+    assertThat(captured.getValue().getDeviceId()).isEqualTo("SENSOR");
+    assertThat(captured.getValue().getSourceEventId()).isNull();
   }
 
 
