@@ -910,7 +910,7 @@ public class ThresholdServiceImpl implements ThresholdService {
     return getTimeSegment(LocalTime.now());
   }
 
-  private String getTimeSegment(LocalTime time) {
+  static String getTimeSegment(LocalTime time) {
     LocalTime t0730 = LocalTime.of(7, 30);
     LocalTime t0800 = LocalTime.of(8, 0);
     LocalTime t1200 = LocalTime.of(12, 0);
