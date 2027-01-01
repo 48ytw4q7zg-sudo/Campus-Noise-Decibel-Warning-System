@@ -103,13 +103,63 @@ class NoiseRecordServiceImplTest {
 
     NoiseRecordRequest request = new NoiseRecordRequest();
     request.setLocation("图书馆");
-    request.setDecibel(55.0);
+    request.setDecibel(60.0);
     request.setDeviceId("sensor-01");
     request.setEventId("evt-stable-7");
 
     assertThat(noiseRecordService.createRecord(request, true)).isEqualTo(123L);
     org.mockito.Mockito.verify(noiseRecordMapper, org.mockito.Mockito.never()).insert(any(NoiseRecord.class));
     org.mockito.Mockito.verifyNoInteractions(calibrationRecordMapper);
+  }
+
+  @Test
+  @DisplayName("reusing a device event id for different sample data is rejected")
+  void rejectsConflictingOfflineEventReplay() {
+    NoiseRecord existing = record(123L, "图书馆");
+    existing.setDeviceId("sensor-01");
+    existing.setSourceEventId("evt-stable-7");
+    when(noiseRecordMapper.selectOne(any())).thenReturn(existing);
+
+    NoiseRecordRequest request = new NoiseRecordRequest();
+    request.setLocation("图书馆");
+    request.setDecibel(55.0);
+    request.setDeviceId("sensor-01");
+    request.setEventId("evt-stable-7");
+
+    assertThatThrownBy(() -> noiseRecordService.createRecord(request, true))
+        .isInstanceOf(com.example.noise.common.BusinessException.class)
+        .hasMessageContaining("采样内容不一致");
+    org.mockito.Mockito.verify(noiseRecordMapper, org.mockito.Mockito.never()).insert(any(NoiseRecord.class));
+    org.mockito.Mockito.verifyNoInteractions(calibrationRecordMapper);
+  }
+
+  @Test
+  @DisplayName("service rejects invalid device ids even when they arrive through an overriding header")
+  void rejectsInvalidSensorDeviceIdAtServiceBoundary() {
+    NoiseRecordRequest request = new NoiseRecordRequest();
+    request.setLocation("图书馆");
+    request.setDecibel(55.0);
+    request.setDeviceId("x".repeat(51));
+
+    assertThatThrownBy(() -> noiseRecordService.createRecord(request, true))
+        .isInstanceOf(com.example.noise.common.BusinessException.class)
+        .hasMessageContaining("deviceId 格式不合法");
+    org.mockito.Mockito.verifyNoInteractions(noiseRecordMapper, calibrationRecordMapper);
+  }
+
+  @Test
+  @DisplayName("service rejects event ids beyond the database column contract")
+  void rejectsOversizedSensorEventIdAtServiceBoundary() {
+    NoiseRecordRequest request = new NoiseRecordRequest();
+    request.setLocation("图书馆");
+    request.setDecibel(55.0);
+    request.setDeviceId("sensor-01");
+    request.setEventId("e".repeat(81));
+
+    assertThatThrownBy(() -> noiseRecordService.createRecord(request, true))
+        .isInstanceOf(com.example.noise.common.BusinessException.class)
+        .hasMessageContaining("eventId 格式不合法");
+    org.mockito.Mockito.verifyNoInteractions(noiseRecordMapper, calibrationRecordMapper);
   }
 
   @Test
