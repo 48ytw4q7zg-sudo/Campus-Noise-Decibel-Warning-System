@@ -18,6 +18,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
@@ -109,6 +110,25 @@ class NoiseRecordServiceImplTest {
     assertThat(noiseRecordService.createRecord(request, true)).isEqualTo(123L);
     org.mockito.Mockito.verify(noiseRecordMapper, org.mockito.Mockito.never()).insert(any(NoiseRecord.class));
     org.mockito.Mockito.verifyNoInteractions(calibrationRecordMapper);
+  }
+
+  @Test
+  @DisplayName("rejects NaN and infinite sensor readings before BigDecimal conversion")
+  void rejectsNonFiniteSensorReadings() {
+    for (double invalid : new double[] {
+        Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY
+    }) {
+      NoiseRecordRequest request = new NoiseRecordRequest();
+      request.setLocation("图书馆");
+      request.setDecibel(invalid);
+      request.setDeviceId("sensor-01");
+
+      assertThatThrownBy(() -> noiseRecordService.createRecord(request, true))
+          .isInstanceOf(com.example.noise.common.BusinessException.class)
+          .hasMessageContaining("分贝值不在合法范围内");
+    }
+
+    org.mockito.Mockito.verifyNoInteractions(noiseRecordMapper, calibrationRecordMapper);
   }
 
   private NoiseRecord record(Long id, String location) {
