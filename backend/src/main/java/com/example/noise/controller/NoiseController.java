@@ -39,6 +39,17 @@ import java.util.UUID;
 
 @RestController
 public class NoiseController {
+  private static final int PAGE_SIZE_MAX = 100;
+
+  private void validatePagination(Integer pageNum, Integer pageSize) {
+    if (pageNum == null || pageNum < 1) {
+      throw new BusinessException(400, "pageNum 必须是大于等于 1 的整数");
+    }
+    if (pageSize == null || pageSize < 1 || pageSize > PAGE_SIZE_MAX) {
+      throw new BusinessException(400, "pageSize 必须在 1-" + PAGE_SIZE_MAX + " 之间");
+    }
+  }
+
 
   private final NoiseRecordService noiseRecordService;
   private final NoiseRecordMapper noiseRecordMapper;
@@ -100,6 +111,7 @@ public class NoiseController {
                                                 @RequestParam(required = false) Integer isAbnormal,
                                                 @RequestParam(defaultValue = "time_point") String sortBy,
                                                 @RequestParam(defaultValue = "desc") String sortOrder) {
+    validatePagination(pageNum, pageSize);
     IPage<NoiseRecord> page = new Page<>(pageNum, pageSize);
     IPage<NoiseRecord> result = noiseRecordService.queryPage(
         page, location, dateFrom, dateTo, minDb, maxDb, isAbnormal, sortBy, sortOrder);
@@ -135,6 +147,7 @@ public class NoiseController {
       @RequestParam(required = false) Integer isAbnormal,
       @RequestParam(defaultValue = "time_point") String sortBy,
       @RequestParam(defaultValue = "desc") String sortOrder) {
+    validatePagination(pageNum, pageSize);
     IPage<NoiseRecord> page = new Page<>(pageNum, pageSize);
     IPage<NoiseRecord> result = noiseRecordService.searchAdvanced(
         page, keyword, noiseType, location, dateFrom, dateTo,
