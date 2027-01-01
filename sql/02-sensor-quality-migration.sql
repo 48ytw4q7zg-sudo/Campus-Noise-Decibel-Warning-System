@@ -1,5 +1,5 @@
 -- Sensor data quality migration (MySQL 8+)
--- Run once against the existing campus_noise database before deploying this PR.
+-- Run once against the existing noise_db database before deploying this PR.
 -- Do not run against an empty DB after sql/01-init.sql has already created the new columns.
 ALTER TABLE noise_record
   ADD COLUMN source_event_id VARCHAR(80) NULL COMMENT '设备端稳定事件ID，用于离线补传幂等',
