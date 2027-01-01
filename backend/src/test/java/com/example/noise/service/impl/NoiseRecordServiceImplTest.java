@@ -339,7 +339,8 @@ class NoiseRecordServiceImplTest {
       com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<CalibrationRecord> query =
           invocation.getArgument(0);
       String sqlSegment = query.getSqlSegment().toLowerCase();
-      assertThat(sqlSegment).contains("calibration_time <=", "order by calibration_time desc");
+      assertThat(sqlSegment).contains(
+          "calibration_time <=", "order by calibration_time desc", "id desc");
       assertThat(query.getParamNameValuePairs().values()).contains(sampleTime);
       return calibrationAtBoundary;
     });
