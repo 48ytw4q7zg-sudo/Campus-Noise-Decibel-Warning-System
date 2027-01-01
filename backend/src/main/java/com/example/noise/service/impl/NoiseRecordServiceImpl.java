@@ -90,6 +90,7 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
 
     // 校验分贝值范围
     if (req.getDecibel() == null
+        || !Double.isFinite(req.getDecibel())
         || req.getDecibel() < DECIBEL_MIN
         || req.getDecibel() > DECIBEL_MAX) {
       throw new BusinessException(2004, "分贝值不在合法范围内（20.0-120.0）");
