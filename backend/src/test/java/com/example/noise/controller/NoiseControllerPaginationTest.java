@@ -46,4 +46,44 @@ class NoiseControllerPaginationTest {
 
     verifyNoInteractions(service, mapper);
   }
+
+  @Test
+  void sensorDeviceHeaderIsValidatedBeforeReplacingValidatedBodyField() {
+    NoiseRecordService service = mock(NoiseRecordService.class);
+    NoiseRecordMapper mapper = mock(NoiseRecordMapper.class);
+    NoiseController controller = new NoiseController(service, mapper);
+    org.springframework.mock.web.MockHttpServletRequest request =
+        new org.springframework.mock.web.MockHttpServletRequest();
+    request.addHeader("X-Device-Id", "invalid device id with spaces");
+    com.example.noise.entity.dto.NoiseRecordRequest body =
+        new com.example.noise.entity.dto.NoiseRecordRequest();
+    body.setLocation("图书馆");
+    body.setDecibel(60.0);
+    body.setDeviceId("valid-body-device");
+
+    assertThatThrownBy(() -> controller.createRecord(body, request))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("X-Device-Id");
+    verifyNoInteractions(service, mapper);
+  }
+
+  @Test
+  void oversizedSensorDeviceHeaderIsRejectedBeforeCallingService() {
+    NoiseRecordService service = mock(NoiseRecordService.class);
+    NoiseRecordMapper mapper = mock(NoiseRecordMapper.class);
+    NoiseController controller = new NoiseController(service, mapper);
+    org.springframework.mock.web.MockHttpServletRequest request =
+        new org.springframework.mock.web.MockHttpServletRequest();
+    request.addHeader("X-Device-Id", "d".repeat(51));
+    com.example.noise.entity.dto.NoiseRecordRequest body =
+        new com.example.noise.entity.dto.NoiseRecordRequest();
+    body.setLocation("图书馆");
+    body.setDecibel(60.0);
+
+    assertThatThrownBy(() -> controller.createRecord(body, request))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("X-Device-Id");
+    verifyNoInteractions(service, mapper);
+  }
+
 }
