@@ -161,7 +161,8 @@ public class ThresholdServiceImpl implements ThresholdService {
 
   private boolean classifyWithHysteresis(NoiseRecord record, int thresholdValue) {
     NoiseRecord previous = noiseRecordMapper.selectLatestJudgedBefore(
-        record.getLocation(), record.getTimePoint() == null ? LocalDateTime.now() : record.getTimePoint());
+        record.getLocation(), record.getTimePoint() == null ? LocalDateTime.now() : record.getTimePoint(),
+        record.getId());
     boolean previousAbnormal = previous != null && Integer.valueOf(1).equals(previous.getIsAbnormal());
     BigDecimal hysteresis = BigDecimal.valueOf(2.0);
     AreaConfig area = areaConfigMapper.selectOne(new LambdaQueryWrapper<AreaConfig>()
