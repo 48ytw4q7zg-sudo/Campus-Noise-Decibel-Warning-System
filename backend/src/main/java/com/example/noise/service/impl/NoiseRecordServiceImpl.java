@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -96,24 +97,37 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
       throw new BusinessException(2004, "分贝值不在合法范围内（20.0-120.0）");
     }
 
-    // 双通道 deviceId 处理
+    LocalDateTime sampleTime = req.getTimePoint() != null ? req.getTimePoint() : LocalDateTime.now();
+    BigDecimal rawDecibel = BigDecimal.valueOf(req.getDecibel()).setScale(1, RoundingMode.HALF_UP);
+
+    // 双通道 deviceId 处理。Header 会在 Controller DTO 校验之后覆盖 body 字段，
+    // 因此在服务层再次验证，避免超长/非法 X-Device-Id 绕过 @Valid。
     String deviceId;
+    String sourceEventId = null;
     if (isSensor) {
       deviceId = req.getDeviceId() != null && !req.getDeviceId().isBlank()
           ? req.getDeviceId().trim() : SENSOR_DEFAULT_DEVICE_ID;
+      if (!deviceId.matches("[A-Za-z0-9._:-]{1,50}")) {
+        throw new BusinessException(2005, "deviceId 格式不合法（长度 1-50，仅允许字母、数字及 . _ : -）");
+      }
       if (req.getEventId() != null && !req.getEventId().isBlank()) {
+        sourceEventId = req.getEventId().trim();
+        if (!sourceEventId.matches("[A-Za-z0-9._:-]{1,80}")) {
+          throw new BusinessException(2005, "eventId 格式不合法（长度 1-80，仅允许字母、数字及 . _ : -）");
+        }
         NoiseRecord existing = noiseRecordMapper.selectOne(new LambdaQueryWrapper<NoiseRecord>()
             .eq(NoiseRecord::getDeviceId, deviceId)
-            .eq(NoiseRecord::getSourceEventId, req.getEventId().trim())
+            .eq(NoiseRecord::getSourceEventId, sourceEventId)
             .last("LIMIT 1"));
-        if (existing != null) return existing.getId();
+        if (existing != null) {
+          assertSameSensorEventPayload(existing, req.getLocation(), rawDecibel,
+              req.getTimePoint(), req.getTimePoint() != null);
+          return existing.getId();
+        }
       }
     } else {
       deviceId = MANUAL_DEVICE_PREFIX + System.currentTimeMillis();
     }
-
-    LocalDateTime sampleTime = req.getTimePoint() != null ? req.getTimePoint() : LocalDateTime.now();
-    BigDecimal rawDecibel = BigDecimal.valueOf(req.getDecibel()).setScale(1, RoundingMode.HALF_UP);
     BigDecimal offset = BigDecimal.ZERO.setScale(2);
     Long calibrationId = null;
     if (isSensor) {
@@ -146,8 +160,7 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
     record.setDecibel(calibratedDecibel);
     record.setTimePoint(sampleTime);
     record.setDeviceId(deviceId);
-    record.setSourceEventId(isSensor && req.getEventId() != null && !req.getEventId().isBlank()
-        ? req.getEventId().trim() : null);
+    record.setSourceEventId(sourceEventId);
 
     // 默认值：未判断异常状态，使用基于规则的模型
     record.setIsAbnormal(null);
@@ -161,11 +174,30 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
             .eq(NoiseRecord::getDeviceId, deviceId)
             .eq(NoiseRecord::getSourceEventId, record.getSourceEventId())
             .last("LIMIT 1"));
-        if (replay != null) return replay.getId();
+        if (replay != null) {
+          assertSameSensorEventPayload(replay, record.getLocation(), record.getRawDecibel(),
+              req.getTimePoint(), req.getTimePoint() != null);
+          return replay.getId();
+        }
       }
       throw duplicate;
     }
     return record.getId();
+  }
+
+  private void assertSameSensorEventPayload(NoiseRecord existing, String location,
+                                             BigDecimal rawDecibel, LocalDateTime requestedTimePoint,
+                                             boolean compareTimePoint) {
+    BigDecimal existingRaw = existing.getRawDecibel() != null
+        ? existing.getRawDecibel() : existing.getDecibel();
+    boolean samePayload = Objects.equals(existing.getLocation(), location)
+        && existingRaw != null && existingRaw.compareTo(rawDecibel) == 0;
+    if (compareTimePoint) {
+      samePayload = samePayload && Objects.equals(existing.getTimePoint(), requestedTimePoint);
+    }
+    if (!samePayload) {
+      throw new BusinessException(2005, "同一 eventId 已存在，但本次采样内容不一致；请为新采样生成新的 eventId");
+    }
   }
 
   @Override
