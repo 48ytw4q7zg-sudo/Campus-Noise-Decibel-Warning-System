@@ -71,7 +71,14 @@ public class NoiseController {
     boolean isSensor = authHeader == null || authHeader.isBlank();
     if (isSensor) {
       String deviceHeader = request.getHeader("X-Device-Id");
-      if (deviceHeader != null && !deviceHeader.isBlank()) req.setDeviceId(deviceHeader.trim());
+      if (deviceHeader != null && !deviceHeader.isBlank()) {
+        String normalizedDeviceHeader = deviceHeader.trim();
+        // Header values are not covered by @Valid on the JSON body.
+        if (!normalizedDeviceHeader.matches("[A-Za-z0-9._:-]{1,50}")) {
+          throw new BusinessException(400, "X-Device-Id 格式不合法（长度 1-50，仅允许字母、数字及 . _ : -）");
+        }
+        req.setDeviceId(normalizedDeviceHeader);
+      }
     }
     if (!isSensor && !"管理员".equals(request.getAttribute("role"))) {
       throw new BusinessException(403, "仅管理员可手动录入噪声数据");
