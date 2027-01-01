@@ -32,6 +32,10 @@ CREATE TABLE IF NOT EXISTS noise_record (
     decibel          DECIMAL(5,1)    NOT NULL                COMMENT '分贝值，范围20.0-120.0 dB(A)',
     time_point       DATETIME        NOT NULL                COMMENT '噪声时间点',
     device_id        VARCHAR(50)     NOT NULL                COMMENT '设备标识：硬件ID/SIMULATOR/MANUAL_+时间戳',
+    source_event_id  VARCHAR(80)     NULL DEFAULT NULL       COMMENT '设备本地事件ID：相同设备重试/离线补传幂等',
+    raw_decibel      DECIMAL(5,1)    NULL DEFAULT NULL       COMMENT '校准前原始读数dB(A)',
+    calibration_id   BIGINT          NULL DEFAULT NULL       COMMENT '应用的传感器校准记录ID',
+    calibration_offset_db DECIMAL(4,2) NOT NULL DEFAULT 0.00 COMMENT '校准偏移dB(A)，校准后=原始读数+偏移',
     is_abnormal      TINYINT         NULL DEFAULT NULL       COMMENT '异常标记：NULL=未判断，0=正常，1=异常',
     judged_by_model  VARCHAR(20)     NOT NULL DEFAULT 'RULE_BASED' COMMENT '判定模型来源：RULE_BASED/ADAPTIVE/HYBRID，P0记录默认RULE_BASED',
     noise_type       VARCHAR(10)     NULL DEFAULT NULL       COMMENT '噪声类型(P2)：交谈/施工/体育活动/交通/其它',
@@ -44,7 +48,9 @@ CREATE TABLE IF NOT EXISTS noise_record (
     INDEX idx_nr_time_point (time_point),
     INDEX idx_nr_location_time (location, time_point),
     INDEX idx_nr_is_abnormal (is_abnormal),
-    INDEX idx_nr_device_id (device_id)
+    INDEX idx_nr_device_id (device_id),
+    UNIQUE KEY uq_nr_device_event (device_id, source_event_id),
+    INDEX idx_nr_calibration_id (calibration_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='噪声记录表';
 
 -- ============================================================
@@ -103,6 +109,7 @@ CREATE TABLE IF NOT EXISTS area_config (
     description       VARCHAR(200)    NULL DEFAULT NULL       COMMENT '描述',
     status            TINYINT         NOT NULL DEFAULT 1      COMMENT '状态：1=启用，0=停用',
     window_size       INT             NULL DEFAULT NULL       COMMENT 'P1-1自适应阈值滑动窗口大小(分钟)，NULL=未配置，默认值15(图书馆/宿舍)/10(食堂/操场)',
+    hysteresis_db     DECIMAL(3,1)    NOT NULL DEFAULT 2.0     COMMENT '阈值滞回宽度dB(A)：异常记录降至threshold-hysteresis以下才恢复',
     k_value           DECIMAL(3,2)    NULL DEFAULT NULL       COMMENT 'P1-1自适应阈值灵敏度系数k，NULL=未配置，默认值2(图书馆/宿舍)/3(食堂/操场)',
     version           INT             NOT NULL DEFAULT 0      COMMENT '乐观锁版本号',
     create_time       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -110,6 +117,21 @@ CREATE TABLE IF NOT EXISTS area_config (
     PRIMARY KEY (id),
     UNIQUE KEY uq_area_name (area_name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='功能区配置表';
+
+CREATE TABLE IF NOT EXISTS sensor_calibration (
+    id BIGINT NOT NULL AUTO_INCREMENT,
+    device_id VARCHAR(50) NOT NULL,
+    location VARCHAR(10) NOT NULL,
+    reference_db DECIMAL(5,1) NOT NULL COMMENT '校准声级计标准读数dB(A)',
+    measured_db DECIMAL(5,1) NOT NULL COMMENT '设备校准前读数dB(A)',
+    offset_db DECIMAL(4,2) NOT NULL COMMENT 'reference_db-measured_db',
+    calibrated_by BIGINT NULL,
+    calibration_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    note VARCHAR(200) NULL,
+    PRIMARY KEY (id),
+    INDEX idx_calibration_device_location_time (device_id, location, calibration_time),
+    CONSTRAINT fk_calibration_user FOREIGN KEY (calibrated_by) REFERENCES user(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='传感器声级校准历史';
 
 -- ============================================================
 -- 6. report（报告表 · P2）
