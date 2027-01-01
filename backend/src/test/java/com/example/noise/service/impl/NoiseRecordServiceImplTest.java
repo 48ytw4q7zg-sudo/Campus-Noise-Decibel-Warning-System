@@ -2,11 +2,15 @@ package com.example.noise.service.impl;
 
 import com.example.noise.entity.CalibrationRecord;
 import com.example.noise.entity.NoiseRecord;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.apache.ibatis.session.Configuration;
 import com.example.noise.entity.dto.NoiseLatestVO;
 import com.example.noise.mapper.CalibrationRecordMapper;
 import com.example.noise.mapper.NoiseRecordMapper;
 import com.example.noise.entity.dto.NoiseRecordRequest;
 import com.example.noise.service.ThresholdService;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -25,6 +29,16 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 @DisplayName("NoiseRecordServiceImpl tests")
 class NoiseRecordServiceImplTest {
+
+  @BeforeAll
+  static void initializeMybatisPlusLambdaMetadata() {
+    TableInfoHelper.initTableInfo(
+        new MapperBuilderAssistant(new Configuration(), "noise-test"),
+        NoiseRecord.class);
+    TableInfoHelper.initTableInfo(
+        new MapperBuilderAssistant(new Configuration(), "calibration-test"),
+        CalibrationRecord.class);
+  }
 
   @Mock
   private NoiseRecordMapper noiseRecordMapper;
