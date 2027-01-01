@@ -98,7 +98,14 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
     }
 
     boolean hasStableEventId = req.getEventId() != null && !req.getEventId().isBlank();
-    if (isSensor && hasStableEventId && req.getTimePoint() == null) {
+    String sourceEventId = hasStableEventId ? req.getEventId().trim() : null;
+    // Validate the stable event key before the timestamp requirement so malformed
+    // identifiers are rejected for their own contract violation, without ambiguity.
+    if (isSensor && sourceEventId != null
+        && !sourceEventId.matches("[A-Za-z0-9._:-]{1,80}")) {
+      throw new BusinessException(2005, "eventId 格式不合法（长度 1-80，仅允许字母、数字及 . _ : -）");
+    }
+    if (isSensor && sourceEventId != null && req.getTimePoint() == null) {
       throw new BusinessException(2005,
           "离线补传事件必须提供采样 timePoint；不能使用上传时间选择历史校准记录");
     }
@@ -111,18 +118,13 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
     // 双通道 deviceId 处理。Header 会在 Controller DTO 校验之后覆盖 body 字段，
     // 因此在服务层再次验证，避免超长/非法 X-Device-Id 绕过 @Valid。
     String deviceId;
-    String sourceEventId = null;
     if (isSensor) {
       deviceId = req.getDeviceId() != null && !req.getDeviceId().isBlank()
           ? req.getDeviceId().trim() : SENSOR_DEFAULT_DEVICE_ID;
       if (!deviceId.matches("[A-Za-z0-9._:-]{1,50}")) {
         throw new BusinessException(2005, "deviceId 格式不合法（长度 1-50，仅允许字母、数字及 . _ : -）");
       }
-      if (hasStableEventId) {
-        sourceEventId = req.getEventId().trim();
-        if (!sourceEventId.matches("[A-Za-z0-9._:-]{1,80}")) {
-          throw new BusinessException(2005, "eventId 格式不合法（长度 1-80，仅允许字母、数字及 . _ : -）");
-        }
+      if (sourceEventId != null) {
         NoiseRecord existing = noiseRecordMapper.selectOne(new LambdaQueryWrapper<NoiseRecord>()
             .eq(NoiseRecord::getDeviceId, deviceId)
             .eq(NoiseRecord::getSourceEventId, sourceEventId)
