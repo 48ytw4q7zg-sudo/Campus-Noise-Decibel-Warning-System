@@ -1,0 +1,44 @@
+name: Refresh pnpm lockfile
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+    paths:
+      - 'frontend/package.json'
+      - '.github/workflows/refresh-pnpm-lock.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  refresh-lock:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.33.4'
+      - name: Regenerate lockfile without installing packages
+        working-directory: frontend
+        run: pnpm install --lockfile-only --no-frozen-lockfile
+      - name: Commit refreshed lockfile to this PR
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frontend/pnpm-lock.yaml
+          if git diff --cached --quiet; then
+            echo "Lockfile is already current."
+            exit 0
+          fi
+          git commit -m "chore(deps): refresh frontend pnpm lockfile"
+          git push origin "HEAD:${{ github.event.pull_request.head.ref }}"
