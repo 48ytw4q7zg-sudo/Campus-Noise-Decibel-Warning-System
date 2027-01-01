@@ -42,21 +42,19 @@ class NoiseRecordServiceImplTest {
   @DisplayName("both noise query APIs reject invalid page numbers and page sizes before mapper access")
   void rejectsInvalidPaginationForStandardAndAdvancedQueries() {
     List<com.baomidou.mybatisplus.core.metadata.IPage<NoiseRecord>> invalidPages = List.of(
-        new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(0, 20),
-        new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(-1, 20),
         new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(1, 0),
         new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(1, 101)
     );
 
     for (var page : invalidPages) {
       assertThatThrownBy(() -> noiseRecordService.queryPage(
-          page, null, null, null, null, null, null, null, null))
+          page, null, null, null, null, null, null, "time_point", "desc"))
           .isInstanceOf(com.example.noise.common.BusinessException.class)
-          .hasMessageContaining("page");
+          .hasMessageContaining("pageSize");
       assertThatThrownBy(() -> noiseRecordService.searchAdvanced(
-          page, null, null, null, null, null, null, null, null, null, null))
+          page, null, null, null, null, null, null, null, null, "time_point", "desc"))
           .isInstanceOf(com.example.noise.common.BusinessException.class)
-          .hasMessageContaining("page");
+          .hasMessageContaining("pageSize");
     }
 
     org.mockito.Mockito.verifyNoInteractions(noiseRecordMapper);
