@@ -296,16 +296,22 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
     return "夜间静校";
   }
 
+  private void validatePage(IPage<?> page) {
+    if (page == null || page.getCurrent() < 1) {
+      throw new BusinessException(400, "pageNum 必须是大于等于 1 的整数");
+    }
+    if (page.getSize() < 1 || page.getSize() > PAGE_SIZE_MAX) {
+      throw new BusinessException(400, "pageSize 必须在 1-" + PAGE_SIZE_MAX + " 之间");
+    }
+  }
+
   @Override
   public IPage<NoiseRecord> queryPage(IPage<NoiseRecord> page, String location,
                                        String dateFrom, String dateTo,
                                        Double minDb, Double maxDb,
                                        Integer isAbnormal, String sortBy,
                                        String sortOrder) {
-    // 校验 pageSize 上限
-    if (page.getSize() > PAGE_SIZE_MAX) {
-      throw new BusinessException(400, "pageSize 不能超过 " + PAGE_SIZE_MAX);
-    }
+    validatePage(page);
     LambdaQueryWrapper<NoiseRecord> wrapper = new LambdaQueryWrapper<>();
 
     // 功能区筛选
