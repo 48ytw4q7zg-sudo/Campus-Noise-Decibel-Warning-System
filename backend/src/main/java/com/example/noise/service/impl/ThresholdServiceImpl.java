@@ -69,7 +69,16 @@ public class ThresholdServiceImpl implements ThresholdService {
 
   @Override
   public ThresholdRule getCurrentThreshold(String location) {
-    String timeSegment = getCurrentTimeSegment();
+    return getThresholdForTime(location, LocalDateTime.now());
+  }
+
+  /**
+   * Resolve the rule using the sample timestamp, not upload/judgement wall-clock time.
+   * Offline sensor backlogs must retain the threshold period in which they were measured.
+   */
+  private ThresholdRule getThresholdForTime(String location, LocalDateTime sampleTime) {
+    String timeSegment = getTimeSegment(sampleTime == null ? LocalDateTime.now().toLocalTime()
+        : sampleTime.toLocalTime());
 
     // 1. 查 threshold_rule 表（只查 status=1 的启用规则）
     LambdaQueryWrapper<ThresholdRule> ruleWrapper = new LambdaQueryWrapper<>();
@@ -117,7 +126,7 @@ public class ThresholdServiceImpl implements ThresholdService {
     }
 
     // 3. 查当前功能区对应时段的阈值
-    ThresholdRule rule = getCurrentThreshold(record.getLocation());
+    ThresholdRule rule = getThresholdForTime(record.getLocation(), record.getTimePoint());
     int thresholdValue = rule.getThresholdValue();
 
     // 4. 应用滞回：已异常记录只有降到 threshold-hysteresis 才解除。
@@ -895,7 +904,10 @@ public class ThresholdServiceImpl implements ThresholdService {
    *   22:00–7:30 → 夜间静校
    */
   private String getCurrentTimeSegment() {
-    LocalTime now = LocalTime.now();
+    return getTimeSegment(LocalTime.now());
+  }
+
+  private String getTimeSegment(LocalTime time) {
     LocalTime t0730 = LocalTime.of(7, 30);
     LocalTime t0800 = LocalTime.of(8, 0);
     LocalTime t1200 = LocalTime.of(12, 0);
@@ -903,19 +915,19 @@ public class ThresholdServiceImpl implements ThresholdService {
     LocalTime t1800 = LocalTime.of(18, 0);
     LocalTime t2200 = LocalTime.of(22, 0);
 
-    if (!now.isBefore(t0730) && now.isBefore(t0800)) {
+    if (!time.isBefore(t0730) && time.isBefore(t0800)) {
       return "早读";
     }
-    if (!now.isBefore(t0800) && now.isBefore(t1200)) {
+    if (!time.isBefore(t0800) && time.isBefore(t1200)) {
       return "上课";
     }
-    if (!now.isBefore(t1200) && now.isBefore(t1400)) {
+    if (!time.isBefore(t1200) && time.isBefore(t1400)) {
       return "午休";
     }
-    if (!now.isBefore(t1400) && now.isBefore(t1800)) {
+    if (!time.isBefore(t1400) && time.isBefore(t1800)) {
       return "上课";
     }
-    if (!now.isBefore(t1800) && now.isBefore(t2200)) {
+    if (!time.isBefore(t1800) && time.isBefore(t2200)) {
       return "活动/晚自修";
     }
     // 22:00–7:30
