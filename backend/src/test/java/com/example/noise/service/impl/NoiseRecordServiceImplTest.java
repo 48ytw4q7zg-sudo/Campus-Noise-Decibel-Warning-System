@@ -113,6 +113,28 @@ class NoiseRecordServiceImplTest {
   }
 
   @Test
+  @DisplayName("a concurrent unique-key insert race returns the matching original record")
+  void sensorOfflineRetryRemainsIdempotentWhenUniqueConstraintWinsRace() {
+    NoiseRecord existing = record(124L, "图书馆");
+    existing.setDeviceId("sensor-01");
+    existing.setSourceEventId("evt-race-1");
+    existing.setRawDecibel(new java.math.BigDecimal("55.0"));
+    when(noiseRecordMapper.selectOne(any())).thenReturn(null, existing);
+    org.mockito.Mockito.doThrow(new org.springframework.dao.DuplicateKeyException("duplicate event key"))
+        .when(noiseRecordMapper).insert(any(NoiseRecord.class));
+
+    NoiseRecordRequest request = new NoiseRecordRequest();
+    request.setLocation("图书馆");
+    request.setDecibel(55.0);
+    request.setDeviceId("sensor-01");
+    request.setEventId("evt-race-1");
+
+    assertThat(noiseRecordService.createRecord(request, true)).isEqualTo(124L);
+    org.mockito.Mockito.verify(noiseRecordMapper, org.mockito.Mockito.times(2)).selectOne(any());
+    org.mockito.Mockito.verify(noiseRecordMapper).insert(any(NoiseRecord.class));
+  }
+
+  @Test
   @DisplayName("reusing a device event id for different sample data is rejected")
   void rejectsConflictingOfflineEventReplay() {
     NoiseRecord existing = record(123L, "图书馆");
