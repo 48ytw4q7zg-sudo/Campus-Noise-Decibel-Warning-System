@@ -239,6 +239,117 @@ class NoiseRecordServiceImplTest {
     org.mockito.Mockito.verifyNoInteractions(noiseRecordMapper, calibrationRecordMapper);
   }
 
+
+  @Test
+  @DisplayName("batch import rejects null and over-limit lists before attempting row writes")
+  void batchImportEnforcesCollectionBounds() {
+    com.example.noise.entity.dto.NoiseRecordBatchDTO missing =
+        new com.example.noise.entity.dto.NoiseRecordBatchDTO();
+    assertThatThrownBy(() -> noiseRecordService.batchCreate(missing))
+        .isInstanceOf(com.example.noise.common.BusinessException.class)
+        .hasMessageContaining("批量数据超限");
+
+    com.example.noise.entity.dto.NoiseRecordBatchDTO tooLarge =
+        new com.example.noise.entity.dto.NoiseRecordBatchDTO();
+    tooLarge.setRecords(java.util.Collections.nCopies(5001, new NoiseRecordRequest()));
+    assertThatThrownBy(() -> noiseRecordService.batchCreate(tooLarge))
+        .isInstanceOf(com.example.noise.common.BusinessException.class)
+        .hasMessageContaining("批量数据超限");
+    org.mockito.Mockito.verifyNoInteractions(noiseRecordMapper, calibrationRecordMapper);
+  }
+
+  @Test
+  @DisplayName("batch import accepts exactly 5000 rows and preserves per-row success/failure counts")
+  void batchImportAcceptsMaximumBatchAndReportsPartialFailures() {
+    NoiseRecordRequest valid = new NoiseRecordRequest();
+    valid.setLocation("图书馆");
+    valid.setDecibel(60.0);
+    NoiseRecordRequest invalid = new NoiseRecordRequest();
+    invalid.setLocation("未知区域");
+    invalid.setDecibel(60.0);
+    com.example.noise.entity.dto.NoiseRecordBatchDTO mixed =
+        new com.example.noise.entity.dto.NoiseRecordBatchDTO();
+    mixed.setRecords(List.of(valid, invalid));
+    when(noiseRecordMapper.insert(any(NoiseRecord.class))).thenAnswer(invocation -> {
+      ((NoiseRecord) invocation.getArgument(0)).setId(501L);
+      return 1;
+    });
+
+    java.util.Map<String, Integer> mixedResult = noiseRecordService.batchCreate(mixed);
+    assertThat(mixedResult).containsEntry("successCount", 1).containsEntry("failCount", 1);
+
+    NoiseRecordRequest bad = new NoiseRecordRequest();
+    bad.setLocation("图书馆");
+    com.example.noise.entity.dto.NoiseRecordBatchDTO atLimit =
+        new com.example.noise.entity.dto.NoiseRecordBatchDTO();
+    atLimit.setRecords(java.util.Collections.nCopies(5000, bad));
+    java.util.Map<String, Integer> boundaryResult = noiseRecordService.batchCreate(atLimit);
+    assertThat(boundaryResult).containsEntry("successCount", 0).containsEntry("failCount", 5000);
+  }
+
+  @Test
+  @DisplayName("date range filters include the exact start-of-day and end-of-day boundaries")
+  void queryRangeUsesInclusiveDayBoundaries() {
+    java.util.concurrent.atomic.AtomicReference<
+        com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<NoiseRecord>> captured =
+        new java.util.concurrent.atomic.AtomicReference<>();
+    when(noiseRecordMapper.selectPage(any(), any())).thenAnswer(invocation -> {
+      captured.set((com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<NoiseRecord>)
+          invocation.getArgument(1));
+      return invocation.getArgument(0);
+    });
+
+    noiseRecordService.queryPage(
+        new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(1, 20),
+        null, "2026-12-01", "2026-12-31", null, null, null, "time_point", "asc");
+
+    assertThat(captured.get().getParamNameValuePairs().values()).contains(
+        LocalDateTime.of(2026, 12, 1, 0, 0),
+        LocalDateTime.of(2026, 12, 31, 23, 59, 59));
+    assertThat(captured.get().getSqlSegment().toLowerCase())
+        .contains("time_point >=", "time_point <=");
+  }
+
+  @Test
+  @DisplayName("offline sample exactly at a calibration timestamp uses that calibration record")
+  void historicalCalibrationIsInclusiveAtSampleTimestamp() {
+    LocalDateTime sampleTime = LocalDateTime.of(2026, 12, 15, 10, 30, 0);
+    CalibrationRecord calibrationAtBoundary = new CalibrationRecord();
+    calibrationAtBoundary.setId(77L);
+    calibrationAtBoundary.setDeviceId("sensor-history");
+    calibrationAtBoundary.setLocation("图书馆");
+    calibrationAtBoundary.setCalibrationTime(sampleTime);
+    calibrationAtBoundary.setOffsetDb(new java.math.BigDecimal("2.25"));
+    when(noiseRecordMapper.selectOne(any())).thenReturn(null);
+    when(calibrationRecordMapper.selectOne(any())).thenAnswer(invocation -> {
+      com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<CalibrationRecord> query =
+          invocation.getArgument(0);
+      assertThat(query.getParamNameValuePairs().values()).contains(sampleTime);
+      assertThat(query.getSqlSegment().toLowerCase())
+          .contains("calibration_time <=", "order by calibration_time desc");
+      return calibrationAtBoundary;
+    });
+    when(noiseRecordMapper.insert(any(NoiseRecord.class))).thenAnswer(invocation -> {
+      ((NoiseRecord) invocation.getArgument(0)).setId(778L);
+      return 1;
+    });
+
+    NoiseRecordRequest request = new NoiseRecordRequest();
+    request.setLocation("图书馆");
+    request.setDecibel(66.0);
+    request.setDeviceId("sensor-history");
+    request.setEventId("evt-history-boundary");
+    request.setTimePoint(sampleTime);
+
+    assertThat(noiseRecordService.createRecord(request, true)).isEqualTo(778L);
+    org.mockito.ArgumentCaptor<NoiseRecord> saved =
+        org.mockito.ArgumentCaptor.forClass(NoiseRecord.class);
+    org.mockito.Mockito.verify(noiseRecordMapper).insert(saved.capture());
+    assertThat(saved.getValue().getCalibrationId()).isEqualTo(77L);
+    assertThat(saved.getValue().getTimePoint()).isEqualTo(sampleTime);
+    assertThat(saved.getValue().getDecibel()).isEqualByComparingTo("68.3");
+  }
+
   private NoiseRecord record(Long id, String location) {
     NoiseRecord record = new NoiseRecord();
     record.setId(id);
