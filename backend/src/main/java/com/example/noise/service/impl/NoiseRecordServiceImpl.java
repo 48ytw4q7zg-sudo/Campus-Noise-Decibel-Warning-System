@@ -111,14 +111,18 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
       deviceId = MANUAL_DEVICE_PREFIX + System.currentTimeMillis();
     }
 
+    LocalDateTime sampleTime = req.getTimePoint() != null ? req.getTimePoint() : LocalDateTime.now();
     BigDecimal rawDecibel = BigDecimal.valueOf(req.getDecibel()).setScale(1, RoundingMode.HALF_UP);
     BigDecimal offset = BigDecimal.ZERO.setScale(2);
     Long calibrationId = null;
     if (isSensor) {
+      // Offline samples are calibrated against the latest calibration that existed
+      // at sample time, not a newer calibration created before the backlog was uploaded.
       CalibrationRecord calibration = calibrationRecordMapper.selectOne(
           new LambdaQueryWrapper<CalibrationRecord>()
               .eq(CalibrationRecord::getDeviceId, deviceId)
               .eq(CalibrationRecord::getLocation, req.getLocation())
+              .le(CalibrationRecord::getCalibrationTime, sampleTime)
               .orderByDesc(CalibrationRecord::getCalibrationTime)
               .last("LIMIT 1"));
       if (calibration != null) {
@@ -139,7 +143,7 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
     record.setCalibrationId(calibrationId);
     record.setCalibrationOffsetDb(offset);
     record.setDecibel(calibratedDecibel);
-    record.setTimePoint(req.getTimePoint() != null ? req.getTimePoint() : LocalDateTime.now());
+    record.setTimePoint(sampleTime);
     record.setDeviceId(deviceId);
     record.setSourceEventId(isSensor && req.getEventId() != null && !req.getEventId().isBlank()
         ? req.getEventId().trim() : null);
