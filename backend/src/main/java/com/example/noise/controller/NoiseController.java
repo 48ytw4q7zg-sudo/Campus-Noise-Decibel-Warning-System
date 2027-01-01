@@ -8,6 +8,7 @@ import com.example.noise.common.Result;
 import com.example.noise.entity.NoiseRecord;
 import com.example.noise.entity.dto.NoiseRecordBatchDTO;
 import com.example.noise.entity.dto.NoiseRecordRequest;
+import com.example.noise.interceptor.LoginInterceptor;
 import com.example.noise.mapper.NoiseRecordMapper;
 import com.example.noise.service.NoiseRecordService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -53,13 +54,28 @@ public class NoiseController {
   @PostMapping("/api/noise/records")
   public Result<Map<String, Long>> createRecord(@Valid @RequestBody NoiseRecordRequest req,
                                                  HttpServletRequest request) {
-    // Only requests without Authorization are treated as sensor reports.
-    // Authenticated requests must carry an administrator role; invalid tokens are
-    // rejected by LoginInterceptor and ordinary users cannot downgrade to sensor mode.
+    // Sensor traffic must have been explicitly authenticated by LoginInterceptor
+    // with X-Device-Token. A missing Authorization header alone is never proof.
     String authHeader = request.getHeader("Authorization");
-    boolean isSensor = authHeader == null || authHeader.isBlank();
+    boolean isSensor = Boolean.TRUE.equals(
+        request.getAttribute(LoginInterceptor.SENSOR_INGEST_AUTHENTICATED_ATTRIBUTE)
+    );
+    if (!isSensor && (authHeader == null || authHeader.isBlank())) {
+      throw new BusinessException(401, "传感器设备未认证");
+    }
     if (!isSensor && !"管理员".equals(request.getAttribute("role"))) {
       throw new BusinessException(403, "仅管理员可手动录入噪声数据");
+    }
+    if (isSensor) {
+      String deviceIdHeader = request.getHeader("X-Device-Id");
+      if (deviceIdHeader != null && !deviceIdHeader.isBlank()) {
+        String normalizedDeviceId = deviceIdHeader.trim();
+        if (normalizedDeviceId.length() > 50
+            || normalizedDeviceId.chars().anyMatch(Character::isISOControl)) {
+          throw new BusinessException(400, "X-Device-Id 长度或字符不合法");
+        }
+        req.setDeviceId(normalizedDeviceId);
+      }
     }
 
     Long id = noiseRecordService.createRecord(req, isSensor);
@@ -96,7 +112,7 @@ public class NoiseController {
                                                 @RequestParam(required = false) Integer isAbnormal,
                                                 @RequestParam(defaultValue = "time_point") String sortBy,
                                                 @RequestParam(defaultValue = "desc") String sortOrder) {
-    IPage<NoiseRecord> page = new Page<>(pageNum, pageSize);
+    IPage<NoiseRecord> page = validatedPage(pageNum, pageSize);
     IPage<NoiseRecord> result = noiseRecordService.queryPage(
         page, location, dateFrom, dateTo, minDb, maxDb, isAbnormal, sortBy, sortOrder);
 
@@ -131,7 +147,7 @@ public class NoiseController {
       @RequestParam(required = false) Integer isAbnormal,
       @RequestParam(defaultValue = "time_point") String sortBy,
       @RequestParam(defaultValue = "desc") String sortOrder) {
-    IPage<NoiseRecord> page = new Page<>(pageNum, pageSize);
+    IPage<NoiseRecord> page = validatedPage(pageNum, pageSize);
     IPage<NoiseRecord> result = noiseRecordService.searchAdvanced(
         page, keyword, noiseType, location, dateFrom, dateTo,
         minDb, maxDb, isAbnormal, sortBy, sortOrder);
@@ -557,18 +573,38 @@ public class NoiseController {
     return fields.toArray(new String[0]);
   }
 
-  /** CSV 字段转义：如果包含逗号、引号或换行，用双引号包裹并转义内部引号 */
-  private String csvEscape(String value) {
+  private IPage<NoiseRecord> validatedPage(Integer pageNum, Integer pageSize) {
+    if (pageNum == null || pageNum < 1 || pageNum > 100000) {
+      throw new BusinessException(400, "pageNum 必须在 1 到 100000 之间");
+    }
+    if (pageSize == null || pageSize < 1 || pageSize > 100) {
+      throw new BusinessException(400, "pageSize 必须在 1 到 100 之间");
+    }
+    return new Page<>(pageNum, pageSize);
+  }
+
+  /** CSV 字段转义并防止 Excel 公式注入，包括控制字符和前导空白绕过。 */
+  static String csvEscape(String value) {
     if (value == null) {
       return "";
     }
-    // CSV 公式注入防护: 以 = @ + - 开头的值加单引号前缀
-    if (value.startsWith("=") || value.startsWith("@") || value.startsWith("+") || value.startsWith("-")) {
+    int firstNonWhitespace = 0;
+    while (firstNonWhitespace < value.length()
+        && (Character.isWhitespace(value.charAt(firstNonWhitespace))
+            || value.charAt(firstNonWhitespace) <= 0x20)) {
+      firstNonWhitespace++;
+    }
+    boolean startsWithControl = !value.isEmpty()
+        && (value.charAt(0) == '\t' || value.charAt(0) == '\r' || value.charAt(0) == '\n');
+    boolean formulaAfterWhitespace = firstNonWhitespace < value.length()
+        && "=+-@".indexOf(value.charAt(firstNonWhitespace)) >= 0;
+    if (startsWithControl || formulaAfterWhitespace) {
       value = "'" + value;
     }
-    if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
+    if (value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r")) {
       return "\"" + value.replace("\"", "\"\"") + "\"";
     }
     return value;
   }
+
 }

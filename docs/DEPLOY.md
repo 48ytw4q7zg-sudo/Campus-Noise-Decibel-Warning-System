@@ -72,16 +72,19 @@ mysql -u root -p noise_db -e "SELECT id, username, role FROM user;"
 ### 3.2 后端部署
 
 ```bash
-# 1. 检查数据库连接配置
-#    编辑 backend/src/main/resources/application.yml
-#    确认 spring.datasource.url / username / password 与本地 MySQL 一致
-
-# 2. 编译打包
+# 1. 编译打包（不要把生产密码写入 application.yml）
 cd backend
 mvn clean package -DskipTests
 # 产物：backend/target/noise-1.0.0.jar
 
-# 3. 启动
+# 2. 在当前进程环境中注入生产配置（Linux/macOS shell 示例）
+export SPRING_PROFILES_ACTIVE=prod
+export SPRING_DATASOURCE_USERNAME=noise_app
+export SPRING_DATASOURCE_PASSWORD='<database-app-password>'
+export JWT_SECRET='<at-least-32-random-bytes>'
+export SENSOR_INGEST_TOKEN='<independent-random-device-token>'
+
+# 3. 启动；缺少任一生产 secret 时 Spring 应拒绝启动
 java -jar target/noise-1.0.0.jar
 # 默认监听 http://localhost:8080
 ```
@@ -186,15 +189,15 @@ curl http://localhost:5000/api/health
 
 上线前逐项确认：
 
-- [ ] **修改数据库密码**：`application.yml` 中 `spring.datasource.password` 改为强密码
-- [ ] **修改 JWT secret**：`application.yml` 中 `jwt.secret` 改为随机长字符串（>=32 字符）
+- [ ] **配置数据库密码**：生产环境通过 `.env` 的 `MYSQL_ROOT_PASSWORD` 与 `DB_PASSWORD` 注入随机密码，后端只使用数据库专用用户
+- [ ] **配置 JWT secret**：通过 `.env` 的 `JWT_SECRET` 注入至少 32 字节随机值
 - [ ] **关闭调试日志**：`application.yml` 中 `logging.level.com.example.noise` 改为 `info`
-- [ ] **关闭 MyBatis SQL 日志**：注释或删除 `mybatis-plus.configuration.log-impl` 配置
+- [x] **关闭 MyBatis SQL 日志**：Docker Compose 的 `prod` profile 使用 `NoLoggingImpl`
 - [ ] **关闭 ccswitch DEBUG 模式**：`ccswitch_service/config.py` 中 `DEBUG` 环境变量设为 `False`
 - [ ] **修改管理员默认密码**：`admin123` 必须更换为强密码
-- [ ] **确认 `.env` 文件已加入 `.gitignore`**：防止密钥泄露到版本控制
-- [ ] **数据库仅监听 127.0.0.1**：`my.ini` 或 `my.cnf` 中 `bind-address = 127.0.0.1`
-- [ ] **MySQL 创建专用用户**：不用 root 账号跑应用，创建受限用户 `noise_app` 并授权 `noise_db`
+- [x] **确认 `.env` 文件已加入 `.gitignore`**：防止密钥泄露到版本控制
+- [x] **数据库仅监听宿主机回环地址**：Compose 将 3306 绑定至 `127.0.0.1`
+- [x] **MySQL 创建专用用户**：Compose 首次初始化创建 DB_USERNAME，并授权到 noise_db；已有卷按上文迁移
 - [ ] **配置 HTTPS**：生产环境使用 nginx 反向代理 + Let's Encrypt 证书，禁止明文传输 JWT token
 - [ ] **文件上传限制**：确认 `application.yml` 中 `spring.servlet.multipart.max-file-size` 为 10MB，避免被撑爆磁盘
 
@@ -202,62 +205,33 @@ curl http://localhost:5000/api/health
 
 ## 8. 云服务器进阶（可选）
 
-### 8.1 一键 Docker Compose
+### 8.1 Docker Compose 生产部署（推荐）
 
-> 将下方内容保存为项目根目录 `docker-compose.yml`，与 `sql/`、`backend/`、`frontend/` 同级。
-
-```yaml
-version: '3.8'
-services:
-  mysql:
-    image: mysql:8.4
-    container_name: noise-mysql
-    restart: always
-    ports:
-      - "3306:3306"
-    environment:
-      MYSQL_ROOT_PASSWORD: root
-      MYSQL_DATABASE: noise_db
-    volumes:
-      - ./sql/01-init.sql:/docker-entrypoint-initdb.d/01-init.sql
-      - mysql_data:/var/lib/mysql
-
-  backend:
-    build: ./backend
-    container_name: noise-backend
-    restart: always
-    ports:
-      - "8080:8080"
-    environment:
-      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/noise_db?useUnicode=true&characterEncoding=utf-8&serverTimezone=Asia/Shanghai&useSSL=false
-      SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: root
-    depends_on:
-      - mysql
-
-  frontend:
-    build: ./frontend
-    container_name: noise-frontend
-    restart: always
-    ports:
-      - "80:80"
-    depends_on:
-      - backend
-
-volumes:
-  mysql_data:
-```
+在仓库根目录创建本地环境文件：
 
 ```bash
-# 启动全部服务
-docker-compose up -d
-
-# 查看日志
-docker-compose logs -f
-
-# 停止
-docker-compose down
+cp .env.example .env
+# 将各项占位值替换为互不相同的随机密码/令牌。
+# 推荐：openssl rand -hex 32
+docker compose config --quiet
+docker compose up -d --build
 ```
+
+Compose 启动前必须设置 `MYSQL_ROOT_PASSWORD`、`DB_USERNAME`、`DB_PASSWORD`、`JWT_SECRET` 和 `SENSOR_INGEST_TOKEN`。不要提交真实 `.env` 文件。容器启用 Spring `prod` profile，关闭 MyBatis SQL stdout 日志；MySQL 和后端直连端口只绑定到宿主机回环地址，外部访问经前端 Nginx。
+
+MySQL 首次初始化时会创建数据库专用应用用户（由 `DB_USERNAME` / `DB_PASSWORD` 指定）；后端不使用 root 账号。MySQL 官方容器只会在空数据卷首次初始化时创建该用户。**如果已有 `mysql_data` 数据卷**，先保留数据卷，使用 root 登录后手动创建专用用户并授权：
+
+```sql
+CREATE USER IF NOT EXISTS 'noise_app'@'%' IDENTIFIED BY '<与 .env 中 DB_PASSWORD 相同的随机值>';
+GRANT ALL PRIVILEGES ON noise_db.* TO 'noise_app'@'%';
+FLUSH PRIVILEGES;
+```
+
+然后在 `.env` 中设置 `DB_USERNAME=noise_app`，并确认 `DB_PASSWORD` 与 SQL 中使用的密码相同。不要删除或重建已有数据卷来解决登录失败，以免丢失噪声记录与告警历史。
+
+采集设备必须在请求头中发送 `X-Device-Token: <SENSOR_INGEST_TOKEN>`，并可发送 `X-Device-Id`。缺少设备令牌、令牌错误或未配置令牌都会返回 401；不再接受匿名传感器写入。管理员继续使用 JWT Bearer 令牌手工录入。
+
+ccswitch 是可选集成；如不使用，可以不启动该服务。容器内监听 `0.0.0.0:5000` 以供同一 Docker 网络的后端访问，宿主机端口仅绑定 `127.0.0.1:5000`；Flask Debug 默认关闭，浏览器 CORS 仅允许 `.env` 中 `CCSWITCH_ALLOWED_ORIGINS` 指定的来源。
 
 ### 8.2 Nginx 反向代理配置
 

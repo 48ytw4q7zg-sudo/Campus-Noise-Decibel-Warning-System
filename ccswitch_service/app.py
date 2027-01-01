@@ -53,7 +53,15 @@ if Config.CCSWITCH_RAW_MODEL and Config.CCSWITCH_RAW_MODEL != Config.ANTHROPIC_M
     logger.info(f"模型名已净化: '{Config.CCSWITCH_RAW_MODEL}' -> '{Config.ANTHROPIC_MODEL}'")
 
 app = Flask(__name__)
-CORS(app)
+_allowed_origins = [
+    origin.strip()
+    for origin in os.getenv(
+        'CCSWITCH_ALLOWED_ORIGINS',
+        'http://localhost,http://127.0.0.1'
+    ).split(',')
+    if origin.strip()
+]
+CORS(app, resources={r'/api/*': {'origins': _allowed_origins}})
 
 _SERVER_VERSION = "2026.6.11"
 start_time = time.time()
