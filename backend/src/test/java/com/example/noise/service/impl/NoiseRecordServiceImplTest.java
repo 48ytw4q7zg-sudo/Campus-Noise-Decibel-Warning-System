@@ -1,6 +1,8 @@
 package com.example.noise.service.impl;
 
+import com.example.noise.common.BusinessException;
 import com.example.noise.entity.NoiseRecord;
+import com.example.noise.entity.dto.NoiseRecordRequest;
 import com.example.noise.entity.dto.NoiseLatestVO;
 import com.example.noise.mapper.NoiseRecordMapper;
 import com.example.noise.service.ThresholdService;
@@ -15,6 +17,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -49,6 +53,20 @@ class NoiseRecordServiceImplTest {
     assertThat(result)
         .extracting(NoiseLatestVO::getLocation)
         .containsExactly("图书馆", "食堂", "操场", "宿舍");
+  }
+
+  @Test
+  @DisplayName("rejects NaN and infinite decibel values")
+  void shouldRejectNonFiniteDecibelValues() {
+    NoiseRecordRequest request = new NoiseRecordRequest();
+    request.setLocation("图书馆");
+    request.setDecibel(Double.NaN);
+    assertThrows(BusinessException.class, () -> noiseRecordService.createRecord(request, true));
+    request.setDecibel(Double.POSITIVE_INFINITY);
+    assertThrows(BusinessException.class, () -> noiseRecordService.createRecord(request, true));
+    request.setDecibel(Double.NEGATIVE_INFINITY);
+    assertThrows(BusinessException.class, () -> noiseRecordService.createRecord(request, true));
+    verifyNoInteractions(noiseRecordMapper);
   }
 
   private NoiseRecord record(Long id, String location) {

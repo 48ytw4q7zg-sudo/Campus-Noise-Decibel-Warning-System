@@ -1,0 +1,20 @@
+# This profile is selected by Docker Compose. Every value below must be supplied
+# by the deployment environment; do not add sample credentials here.
+spring:
+  datasource:
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+
+jwt:
+  secret: ${JWT_SECRET}
+
+sensor:
+  ingest-token: ${SENSOR_INGEST_TOKEN}
+
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
+
+logging:
+  level:
+    com.example.noise: info

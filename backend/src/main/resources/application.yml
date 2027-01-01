@@ -23,6 +23,10 @@ jwt:
   secret: ${JWT_SECRET:campus-noise-warning-system-jwt-secret-key-2026}
   expiration: 7200
 
+# Sensor ingestion is denied unless a dedicated device token is configured.
+sensor:
+  ingest-token: ${SENSOR_INGEST_TOKEN:}
+
 ccswitch:
   base-url: http://localhost:5000
 

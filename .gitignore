@@ -35,3 +35,8 @@ application-local.yml
 
 # Python
 __pycache__/
+
+# Local deployment secrets
+.env
+.env.*
+!.env.example

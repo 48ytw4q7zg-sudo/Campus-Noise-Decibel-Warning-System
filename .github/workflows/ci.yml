@@ -33,8 +33,18 @@ jobs:
       SPRING_DATASOURCE_USERNAME: root
       SPRING_DATASOURCE_PASSWORD: noise-ci-root
       JWT_SECRET: ci-only-synthetic-secret-not-for-production
+      MYSQL_ROOT_PASSWORD: noise-ci-root
     steps:
       - uses: actions/checkout@v4
+      - name: Validate Docker Compose rejects missing deployment secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          if env -u MYSQL_ROOT_PASSWORD -u DB_USERNAME -u DB_PASSWORD -u JWT_SECRET -u SENSOR_INGEST_TOKEN docker compose config --quiet >/dev/null 2>&1; then
+            echo "Compose unexpectedly accepted a deployment without required secrets."
+            exit 1
+          fi
+          MYSQL_ROOT_PASSWORD=ci-root-secret DB_USERNAME=noise_app DB_PASSWORD=ci-app-secret JWT_SECRET=ci-jwt-secret-0123456789abcdef0123456789abcdef SENSOR_INGEST_TOKEN=ci-device-secret docker compose config --quiet
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -42,6 +52,69 @@ jobs:
           cache: maven
       - name: Initialize disposable CI schema
         run: mysql -h 127.0.0.1 -uroot -pnoise-ci-root noise_db < sql/01-init.sql
+      - name: Seed a linked noise/alert record for the recovery drill
+        shell: bash
+        run: |
+          set -euo pipefail
+          mysql -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" noise_db <<'SQL'
+          INSERT INTO noise_record
+            (location, decibel, time_point, device_id, is_abnormal, judged_by_model)
+          VALUES
+            ('图书馆', 42.5, '2026-12-31 10:00:00', 'CI-RESTORE-DRILL', 1, 'RULE_BASED');
+          SET @drill_noise_id = LAST_INSERT_ID();
+          INSERT INTO alert_log
+            (noise_record_id, location, decibel, threshold_value, alert_type,
+             confirm_status, confirmed_by, remark)
+          VALUES
+            (@drill_noise_id, '图书馆', 42.5, 40, '超阈值', '未确认', NULL, 'synthetic CI restore drill');
+          SQL
+      - name: Backup, checksum, restore and verify domain relationships
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$(mktemp -d)"
+          backup="$work/noise-db.sql"
+          export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"
+          cleanup() {
+            mysql -h 127.0.0.1 -uroot -e "DROP DATABASE IF EXISTS noise_restore_check" >/dev/null 2>&1 || true
+            rm -rf "$work"
+          }
+          trap cleanup EXIT
+
+          mysqldump -h 127.0.0.1 -uroot --single-transaction --routines --triggers --events \
+            --hex-blob --no-tablespaces noise_db > "$backup"
+          test -s "$backup"
+          sha256sum "$backup" > "$backup.sha256"
+          sha256sum --check "$backup.sha256"
+
+          mysql -h 127.0.0.1 -uroot -e \
+            "CREATE DATABASE noise_restore_check CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+          mysql -h 127.0.0.1 -uroot noise_restore_check < "$backup"
+
+          source_tables="$(mysql -N -h 127.0.0.1 -uroot -e \
+            "SELECT TABLE_NAME FROM information_schema.tables WHERE table_schema='noise_db' AND table_type='BASE TABLE' ORDER BY TABLE_NAME")"
+          restored_tables="$(mysql -N -h 127.0.0.1 -uroot -e \
+            "SELECT TABLE_NAME FROM information_schema.tables WHERE table_schema='noise_restore_check' AND table_type='BASE TABLE' ORDER BY TABLE_NAME")"
+          diff -u <(printf '%s\\n' "$source_tables") <(printf '%s\\n' "$restored_tables")
+
+          while IFS= read -r table; do
+            [ -n "$table" ] || continue
+            source_count="$(mysql -N -h 127.0.0.1 -uroot noise_db -e "SELECT COUNT(*) FROM \`$table\`")"
+            restored_count="$(mysql -N -h 127.0.0.1 -uroot noise_restore_check -e "SELECT COUNT(*) FROM \`$table\`")"
+            test "$source_count" = "$restored_count" || {
+              echo "Restore row-count mismatch for $table: $source_count != $restored_count"
+              exit 1
+            }
+          done <<< "$source_tables"
+
+          source_noise="$(mysql -N -h 127.0.0.1 -uroot noise_db -e "SELECT COUNT(*) FROM noise_record WHERE device_id='CI-RESTORE-DRILL'")"
+          restored_noise="$(mysql -N -h 127.0.0.1 -uroot noise_restore_check -e "SELECT COUNT(*) FROM noise_record WHERE device_id='CI-RESTORE-DRILL'")"
+          source_alert="$(mysql -N -h 127.0.0.1 -uroot noise_db -e "SELECT COUNT(*) FROM alert_log a JOIN noise_record n ON n.id=a.noise_record_id WHERE n.device_id='CI-RESTORE-DRILL'")"
+          restored_alert="$(mysql -N -h 127.0.0.1 -uroot noise_restore_check -e "SELECT COUNT(*) FROM alert_log a JOIN noise_record n ON n.id=a.noise_record_id WHERE n.device_id='CI-RESTORE-DRILL'")"
+          test "$source_noise" = "1" && test "$restored_noise" = "1"
+          test "$source_alert" = "1" && test "$restored_alert" = "1"
+          echo "Backup checksum, all table row counts, and noise-to-alert relationship restored."
       - name: Run backend tests
         run: mvn -B -f backend/pom.xml test --no-transfer-progress
 

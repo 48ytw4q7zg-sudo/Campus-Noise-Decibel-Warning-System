@@ -14,17 +14,19 @@ services:
     container_name: noise_mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root123}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in the root .env file}
       MYSQL_DATABASE: noise_db
+      MYSQL_USER: ${DB_USERNAME:?Set DB_USERNAME in the root .env file}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the root .env file}
       MYSQL_CHARSET: utf8mb4
       MYSQL_COLLATION: utf8mb4_unicode_ci
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
       - ./sql/01-init.sql:/docker-entrypoint-initdb.d/01-init.sql
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-root123}"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in the root .env file}"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -45,13 +47,15 @@ services:
       mysql:
         condition: service_healthy
     environment:
+      SPRING_PROFILES_ACTIVE: prod
       SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/noise_db?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8mb4
-      SPRING_DATASOURCE_USERNAME: root
-      SPRING_DATASOURCE_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root123}
-      JWT_SECRET: ${JWT_SECRET:-campus-noise-warning-system-jwt-secret-key-2026}
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:?Set DB_USERNAME in the root .env file}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the root .env file}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the root .env file}
+      SENSOR_INGEST_TOKEN: ${SENSOR_INGEST_TOKEN:?Set SENSOR_INGEST_TOKEN in the root .env file}
       CCSWITCH_BASE_URL: ${CCSWITCH_BASE_URL:-http://ccswitch:5000}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     networks:
       - noise_net
     healthcheck:
@@ -73,9 +77,12 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ANTHROPIC_BASE_URL: ${ANTHROPIC_BASE_URL:-}
       ANTHROPIC_MODEL: ${ANTHROPIC_MODEL:-}
-      CCSWITCH_PORT: ${CCSWITCH_PORT:-15721}
+      HOST: 0.0.0.0
+      PORT: ${CCSWITCH_PORT:-5000}
+      DEBUG: "False"
+      CCSWITCH_ALLOWED_ORIGINS: ${CCSWITCH_ALLOWED_ORIGINS:-http://localhost,http://127.0.0.1}
     ports:
-      - "5000:5000"
+      - "127.0.0.1:5000:5000"
     volumes:
       - ./ccswitch_service/threshold_rules.json:/app/threshold_rules.json
     networks:

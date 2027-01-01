@@ -4,6 +4,7 @@ import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -16,6 +17,7 @@ public class NoiseRecordRequest {
 
   /** 功能区名称 */
   @NotBlank(message = "功能区不能为空")
+  @Size(max = 10, message = "功能区长度不能超过 10 个字符")
   private String location;
 
   /** 分贝值，范围 20.0 ~ 120.0 */
@@ -28,5 +30,6 @@ public class NoiseRecordRequest {
   private LocalDateTime timePoint;
 
   /** 采集设备 ID（可空） */
+  @Size(max = 50, message = "设备 ID 长度不能超过 50 个字符")
   private String deviceId;
 }

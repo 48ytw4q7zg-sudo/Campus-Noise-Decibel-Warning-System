@@ -25,7 +25,7 @@ class Config:
     # ---- 服务配置 ----
     HOST = os.getenv("HOST", "127.0.0.1")
     PORT = int(os.getenv("PORT", "5000"))
-    DEBUG = os.getenv("DEBUG", "True").lower() == "true"
+    DEBUG = os.getenv("DEBUG", "False").lower() == "true"
 
     # ---- AI API 配置 ----
     if _ccswitch and _ccswitch.get("api_key"):

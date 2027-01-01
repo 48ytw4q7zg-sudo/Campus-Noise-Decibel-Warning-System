@@ -121,6 +121,10 @@
 
 ---
 
+## 部署安全
+
+Docker Compose 生产部署必须配置 `.env` 中的独立 MySQL root 密码、`noise_db` 应用用户密码、JWT 密钥和 `SENSOR_INGEST_TOKEN`；`.env` 不提交到 Git。传感器必须在请求头发送 `X-Device-Token`，匿名传感器上报默认拒绝；管理员操作仍使用 JWT Bearer。
+
 ## 运行环境说明
 
 ### 必备环境
