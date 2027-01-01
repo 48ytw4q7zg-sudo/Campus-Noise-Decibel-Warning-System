@@ -31,7 +31,7 @@ public class NoiseRecordRequest {
 
   /** 采集设备 ID（可空） */
   @Size(max = 50, message = "deviceId 最长 50 个字符")
-  @Pattern(regexp = "^[A-Za-z0-9._:-]{1,50}$", message = "deviceId 只能包含字母、数字及 . _ : -")
+  @Pattern(regexp = "^(?:|[A-Za-z0-9._:-]{1,50})$", message = "deviceId 只能包含字母、数字及 . _ : -")
   private String deviceId;
 
   /** 传感器本地生成的稳定事件 ID；离线补传与重试必须复用同一个 ID */
