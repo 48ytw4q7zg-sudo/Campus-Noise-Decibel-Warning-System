@@ -173,7 +173,9 @@ public class ThresholdServiceImpl implements ThresholdService {
     }
     BigDecimal activation = BigDecimal.valueOf(thresholdValue);
     BigDecimal effective = previousAbnormal ? activation.subtract(hysteresis) : activation;
-    return record.getDecibel().compareTo(effective) > 0;
+    return previousAbnormal
+        ? record.getDecibel().compareTo(effective) >= 0
+        : record.getDecibel().compareTo(effective) > 0;
   }
 
   // ==================== P1-4 阈值规则 CRUD ====================
