@@ -97,7 +97,15 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
       throw new BusinessException(2004, "分贝值不在合法范围内（20.0-120.0）");
     }
 
-    LocalDateTime sampleTime = req.getTimePoint() != null ? req.getTimePoint() : LocalDateTime.now();
+    boolean hasStableEventId = req.getEventId() != null && !req.getEventId().isBlank();
+    if (isSensor && hasStableEventId && req.getTimePoint() == null) {
+      throw new BusinessException(2005,
+          "离线补传事件必须提供采样 timePoint；不能使用上传时间选择历史校准记录");
+    }
+    // The schema stores DATETIME at second precision. Normalize before every
+    // idempotency comparison, calibration lookup and insert to make replays stable.
+    LocalDateTime sampleTime = (req.getTimePoint() != null ? req.getTimePoint() : LocalDateTime.now())
+        .withNano(0);
     BigDecimal rawDecibel = BigDecimal.valueOf(req.getDecibel()).setScale(1, RoundingMode.HALF_UP);
 
     // 双通道 deviceId 处理。Header 会在 Controller DTO 校验之后覆盖 body 字段，
@@ -110,7 +118,7 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
       if (!deviceId.matches("[A-Za-z0-9._:-]{1,50}")) {
         throw new BusinessException(2005, "deviceId 格式不合法（长度 1-50，仅允许字母、数字及 . _ : -）");
       }
-      if (req.getEventId() != null && !req.getEventId().isBlank()) {
+      if (hasStableEventId) {
         sourceEventId = req.getEventId().trim();
         if (!sourceEventId.matches("[A-Za-z0-9._:-]{1,80}")) {
           throw new BusinessException(2005, "eventId 格式不合法（长度 1-80，仅允许字母、数字及 . _ : -）");
@@ -121,7 +129,7 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
             .last("LIMIT 1"));
         if (existing != null) {
           assertSameSensorEventPayload(existing, req.getLocation(), rawDecibel,
-              req.getTimePoint(), req.getTimePoint() != null);
+              sampleTime, req.getTimePoint() != null);
           return existing.getId();
         }
       }
@@ -178,7 +186,7 @@ public class NoiseRecordServiceImpl implements NoiseRecordService {
             .last("LIMIT 1"));
         if (replay != null) {
           assertSameSensorEventPayload(replay, record.getLocation(), record.getRawDecibel(),
-              req.getTimePoint(), req.getTimePoint() != null);
+              sampleTime, req.getTimePoint() != null);
           return replay.getId();
         }
       }
