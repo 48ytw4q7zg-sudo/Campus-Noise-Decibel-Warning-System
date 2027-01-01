@@ -4,6 +4,7 @@ import com.example.noise.common.BusinessException;
 import com.example.noise.common.Result;
 import com.example.noise.entity.AreaConfig;
 import com.example.noise.service.AreaConfigService;
+import java.math.BigDecimal;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -41,13 +42,15 @@ public class AreaController {
         ? ((Number) body.get("noiseSensitivity")).intValue() : null;
     Integer defaultThreshold = body.get("defaultThreshold") != null
         ? ((Number) body.get("defaultThreshold")).intValue() : null;
+    BigDecimal hysteresisDb = body.get("hysteresisDb") != null
+        ? new BigDecimal(body.get("hysteresisDb").toString()) : null;
     String description = (String) body.get("description");
     Integer status = body.get("status") != null
         ? ((Number) body.get("status")).intValue() : null;
     Integer version = body.get("version") != null
         ? ((Number) body.get("version")).intValue() : null;
 
-    areaConfigService.updateConfig(id, noiseSensitivity, defaultThreshold, description, status, version);
+    areaConfigService.updateConfig(id, noiseSensitivity, defaultThreshold, hysteresisDb, description, status, version);
     return Result.success(null, "功能区配置更新成功");
   }
 
