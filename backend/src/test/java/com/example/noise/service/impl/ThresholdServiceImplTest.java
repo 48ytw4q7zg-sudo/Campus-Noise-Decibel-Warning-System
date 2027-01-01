@@ -403,7 +403,8 @@ class ThresholdServiceImplTest {
     NoiseRecord previous = buildRecord(1L, "图书馆", 49, 0);
     when(noiseRecordMapper.selectById(2L)).thenReturn(current);
     when(thresholdRuleMapper.selectOne(any())).thenReturn(buildRule(1L, "图书馆", "上课", 50));
-    when(noiseRecordMapper.selectLatestJudgedBefore(eq("图书馆"), any())).thenReturn(previous);
+    when(noiseRecordMapper.selectLatestJudgedBefore(
+        eq("图书馆"), any(LocalDateTime.class), any(Long.class))).thenReturn(previous);
     when(noiseRecordMapper.updateById(any(NoiseRecord.class))).thenReturn(1);
 
     Map<String, Object> result = thresholdService.checkRecord(2L);
