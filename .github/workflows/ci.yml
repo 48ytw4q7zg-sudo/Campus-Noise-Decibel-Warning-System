@@ -44,13 +44,22 @@ jobs:
         run: mysql -h 127.0.0.1 -uroot -pnoise-ci-root noise_db < sql/01-init.sql
       - name: Run backend tests
         run: mvn -B -f backend/pom.xml test --no-transfer-progress
+      - name: Verify resolved security dependency floors
+        working-directory: backend
+        run: |
+          mvn -B org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree -DoutputFile=target/dependency-tree.txt --no-transfer-progress
+          python ../tools/check_maven_dependency_floors.py target/dependency-tree.txt
+      - name: Test the dependency-floor checker
+        run: python -m unittest tools.tests.test_maven_dependency_floors -v
 
   frontend:
     name: Vue frontend build (Node 24 / pnpm 10)
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
           version: "10.33.4"
@@ -63,6 +72,7 @@ jobs:
         working-directory: frontend
         run: |
           pnpm install --frozen-lockfile
+          pnpm audit --audit-level=high
           pnpm build
 
   python-companion:
