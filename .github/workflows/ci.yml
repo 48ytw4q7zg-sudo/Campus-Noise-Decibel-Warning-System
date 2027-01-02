@@ -45,9 +45,10 @@ jobs:
       - name: Run backend tests
         run: mvn -B -f backend/pom.xml test --no-transfer-progress
       - name: Verify resolved security dependency floors
+        working-directory: backend
         run: |
-          mvn -B -f backend/pom.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree -DoutputFile=backend/target/dependency-tree.txt --no-transfer-progress
-          python tools/check_maven_dependency_floors.py backend/target/dependency-tree.txt
+          mvn -B org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree -DoutputFile=target/dependency-tree.txt --no-transfer-progress
+          python ../tools/check_maven_dependency_floors.py target/dependency-tree.txt
       - name: Test the dependency-floor checker
         run: python -m unittest tools.tests.test_maven_dependency_floors -v
 

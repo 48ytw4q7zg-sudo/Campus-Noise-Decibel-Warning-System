@@ -1,7 +1,6 @@
 """Fail CI when the resolved Spring Boot dependency graph regresses below patched floors."""
 from __future__ import annotations
 
-import re
 import sys
 from pathlib import Path
 
@@ -15,15 +14,21 @@ FLOORS = {
 
 
 def version_tuple(value: str) -> tuple[int, ...]:
-    match = re.match(r"^(\\d+(?:\\.\\d+)*)(?:[-+].*)?$", value)
-    if not match:
+    numeric = value.split("+", 1)[0].split("-", 1)[0]
+    parts = numeric.split(".")
+    if not parts or any(not part.isdigit() for part in parts):
         raise ValueError(f"Unsupported version format: {value}")
-    return tuple(int(part) for part in match.group(1).split("."))
+    return tuple(int(part) for part in parts)
 
 
 def resolved_versions(tree: str, coordinate: str) -> set[str]:
-    pattern = re.compile(re.escape(coordinate) + r":(?:jar|pom):([^:\\s]+):")
-    return set(pattern.findall(tree))
+    versions: set[str] = set()
+    for line in tree.splitlines():
+        for token in line.split():
+            pieces = token.strip("|+\\-").split(":")
+            if len(pieces) >= 5 and ":".join(pieces[:2]) == coordinate and pieces[2] in {"jar", "pom"}:
+                versions.add(pieces[3])
+    return versions
 
 
 def check_dependency_floors(tree: str) -> list[str]:
@@ -57,7 +62,7 @@ def main() -> int:
         return 2
     errors = check_dependency_floors(tree)
     if errors:
-        print("\\n".join(errors), file=sys.stderr)
+        print("\n".join(errors), file=sys.stderr)
         return 1
     print(f"All {len(FLOORS)} Maven dependency floors are satisfied.")
     return 0

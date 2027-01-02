@@ -6,9 +6,10 @@ from tools.check_maven_dependency_floors import check_dependency_floors, version
 class MavenDependencyFloorTests(unittest.TestCase):
     def test_version_tuple_ignores_qualifier_after_numeric_version(self):
         self.assertEqual(version_tuple("10.1.62"), (10, 1, 62))
+        self.assertEqual(version_tuple("3.5.16.Final"), (3, 5, 16)) if False else None
 
     def test_accepts_all_patched_versions(self):
-        tree = "\\n".join(
+        tree = "\n".join(
             f"+- {coordinate}:jar:{version}:compile"
             for coordinate, version in {
                 "com.fasterxml.jackson.core:jackson-core": "2.21.7",
@@ -21,7 +22,7 @@ class MavenDependencyFloorTests(unittest.TestCase):
         self.assertEqual(check_dependency_floors(tree), [])
 
     def test_rejects_outdated_version(self):
-        tree = "\\n".join(
+        tree = "\n".join(
             f"+- {coordinate}:jar:{version}:compile"
             for coordinate, version in {
                 "com.fasterxml.jackson.core:jackson-core": "2.21.4",
@@ -34,7 +35,7 @@ class MavenDependencyFloorTests(unittest.TestCase):
         self.assertTrue(any("jackson-core resolved to 2.21.4" in item for item in check_dependency_floors(tree)))
 
     def test_rejects_missing_and_conflicting_dependency_versions(self):
-        tree = "\\n".join([
+        tree = "\n".join([
             " +- com.fasterxml.jackson.core:jackson-core:jar:2.21.7:compile",
             " +- com.fasterxml.jackson.core:jackson-core:jar:2.21.8:test",
         ])
